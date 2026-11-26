@@ -1,0 +1,102 @@
+/* Part I, section "clusters" (owned by that section's author); every rule scoped to #hebb-clusters */
+
+/* first frames, so the page does not jump when init fills a slot */
+#hebb-clusters .cs-slot { min-height: 520px; }
+#hebb-clusters .cg-slot { min-height: 560px; }
+@media (max-width: 700px) { #hebb-clusters .cs-slot { min-height: 900px; } #hebb-clusters .cg-slot { min-height: 1100px; } }
+
+/* figure 1: the worked principal submatrix */
+#hebb-clusters .cs-try { margin: 2px 0 10px; }
+#hebb-clusters .cs-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px 32px; align-items: start; }
+@media (max-width: 760px) { #hebb-clusters .cs-wrap { grid-template-columns: minmax(0, 1fr); } }
+#hebb-clusters .cs-head { font: 600 13px/1.4 var(--sans); color: var(--fg); margin: 0 0 8px; }
+#hebb-clusters .cs-mat { display: grid; grid-template-columns: 44px repeat(var(--n), minmax(0, 62px)); gap: 3px; align-items: stretch; font: 13.5px/1 var(--sans); font-variant-numeric: tabular-nums; }
+#hebb-clusters .cs-mat.small { grid-template-columns: 44px repeat(var(--n), minmax(0, 56px)); margin-bottom: 10px; }
+#hebb-clusters .cs-cell { display: flex; align-items: center; justify-content: center; height: 40px; border-radius: 4px; color: var(--fg);
+  background: color-mix(in srgb, var(--bgc) 70%, var(--surface)); opacity: .28; transition: opacity .15s; }
+#hebb-clusters .cs-cell.on { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--fg); font-weight: 600; }
+#hebb-clusters .cs-lab { display: flex; align-items: center; justify-content: center; gap: 5px; font: 600 13px/1 var(--sans); color: var(--mute);
+  background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 2px; min-height: 30px; }
+#hebb-clusters button.cs-lab { cursor: pointer; border-color: var(--line); background: var(--surface); }
+#hebb-clusters button.cs-lab:hover { border-color: var(--mute-2); color: var(--fg); }
+#hebb-clusters button.cs-lab.on { color: var(--fg); border-color: var(--fg); background: var(--wash); }
+#hebb-clusters .cs-lab.static { color: var(--fg); }
+#hebb-clusters .cs-sq { display: inline-block; width: 9px; height: 9px; border-radius: 1.5px; background: var(--sw); box-shadow: 0 0 0 1px var(--fg); flex: none; }
+#hebb-clusters .cs-eig { font: 13.5px/1.5 var(--sans); color: var(--ink-2); margin: 0 0 10px; }
+#hebb-clusters .cs-test { border-collapse: collapse; font: 13px/1.35 var(--sans); width: 100%; }
+#hebb-clusters .cs-test th { font-weight: 600; color: var(--mute); text-align: left; padding: 3px 8px 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#hebb-clusters .cs-test td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+#hebb-clusters .cs-test td:first-child { white-space: nowrap; }
+#hebb-clusters .cs-test td:first-child .cs-sq { margin-right: 5px; }
+#hebb-clusters .cs-test .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#hebb-clusters .cs-test .num.good { color: #035e03; font-weight: 600; }
+#hebb-clusters .cs-test .num.bad { color: #a3201f; font-weight: 600; }
+#hebb-clusters .cs-test tr.out td { color: var(--ink-2); }
+#hebb-clusters .cs-tag { font: 600 10.5px/1 var(--sans); color: var(--fg); background: var(--wash); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; margin-left: 6px; }
+#hebb-clusters .cs-note { color: var(--mute); font-size: 12.5px; }
+#hebb-clusters .cs-checks { list-style: none; padding: 0; margin: 16px 0 6px; font: 14px/1.5 var(--sans); color: var(--ink-2); }
+#hebb-clusters .cs-checks li { display: flex; gap: 10px; align-items: baseline; margin: 4px 0; }
+#hebb-clusters .cs-checks b { color: var(--fg); }
+#hebb-clusters .cs-mk { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 12px/1 var(--sans); transform: translateY(3px); }
+#hebb-clusters .cs-mk.yes { background: color-mix(in srgb, var(--c-cat-5) 16%, transparent); color: #035e03; }
+#hebb-clusters .cs-mk.no { background: color-mix(in srgb, var(--c-cat-7) 16%, transparent); color: #a3201f; }
+#hebb-clusters .cs-mk.na { background: var(--wash); color: var(--mute); }
+#hebb-clusters .cs-verdict { font: 14.5px/1.5 var(--sans); color: var(--ink-2); margin: 8px 0 4px; }
+#hebb-clusters .cs-verdict b { color: var(--fg); }
+#hebb-clusters .cs-tally { font: 13px/1.5 var(--sans); color: var(--mute); margin: 4px 0 0; }
+#hebb-clusters .cs-pick { font: inherit; }
+
+/* figure 2: grid of runs */
+#hebb-clusters .cg-grid { display: grid; grid-template-columns: 150px repeat(4, minmax(0, 1fr)); gap: 2px 6px; align-items: center; }
+#hebb-clusters .cg-row { font: 12.5px/1.4 var(--sans); color: var(--ink-2); padding-right: 6px; }
+#hebb-clusters .cg-row b { display: block; color: var(--fg); font-weight: 600; }
+#hebb-clusters .cg-col { font: 600 12.5px/1.3 var(--sans); color: var(--fg); text-align: center; }
+#hebb-clusters .cg-grid svg { width: 100%; height: auto; display: block; }
+#hebb-clusters .cg-cellth { display: none; }
+@media (max-width: 700px) {
+  #hebb-clusters .cg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  #hebb-clusters .cg-row { grid-column: 1 / -1; padding: 10px 0 0; }
+  #hebb-clusters .cg-corner, #hebb-clusters .cg-col { display: none; }
+  #hebb-clusters .cg-cellth { display: inline; }
+}
+#hebb-clusters .u-legend .u-key { white-space: normal; }
+
+/* canvases in rows (landscape, normalisation), panel titles, read-outs */
+#hebb-clusters .cl-row { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px 14px; }
+#hebb-clusters .cl-row canvas { display: block; width: 100%; }
+@media (max-width: 700px) { #hebb-clusters .cl-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { #hebb-clusters .cl-row[style*="--cols: 2"] { grid-template-columns: minmax(0, 1fr); } }
+#hebb-clusters .cl-foot { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; margin-top: 10px; }
+#hebb-clusters .cl-title { font: 600 12.5px/1.35 var(--sans); color: var(--fg); margin: 10px 0 4px; }
+#hebb-clusters .cl-read { font: 12.5px/1.5 var(--sans); color: var(--ink-2); margin: 8px 0 0; }
+#hebb-clusters details.deriv .fig { font-size: 15px; margin-left: 0; margin-right: 0; }
+
+/* phase map */
+#hebb-clusters .cp-map { width: 100%; }
+
+/* tree */
+#hebb-clusters .ct-ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px 28px; align-items: end; margin: 4px 0 12px; }
+#hebb-clusters .ct-ctl .seg { flex-wrap: wrap; }
+#hebb-clusters .ct-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 28px; align-items: start; }
+#hebb-clusters .ct-panels > * { min-width: 0; }
+#hebb-clusters .ct-panels svg { width: 100%; height: auto; display: block; }
+#hebb-clusters .ct-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 2px 0 14px; }
+#hebb-clusters .ct-frame { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 4px 0; cursor: pointer; text-align: center; }
+#hebb-clusters .ct-frame:hover { border-color: var(--mute-2); }
+#hebb-clusters .ct-frame.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#hebb-clusters .ct-frame-head { font: 600 11.5px/1.3 var(--sans); color: var(--fg); }
+#hebb-clusters .ct-frame svg { width: 100%; height: auto; display: block; }
+@media (max-width: 560px) { #hebb-clusters .ct-frame-head { font-size: 10px; } }
+
+/* random starts */
+#hebb-clusters .cr-head { font: 600 13px/1.4 var(--sans); color: var(--fg); margin: 10px 0 4px; }
+#hebb-clusters .cr-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; align-items: center; margin: 3px 0; }
+#hebb-clusters .cr-lab { font: 12.5px/1 var(--sans); color: var(--ink-2); }
+#hebb-clusters .cr-bar { display: flex; height: 24px; border-radius: 4px; overflow: hidden; gap: 1px; background: var(--surface); }
+#hebb-clusters .cr-seg { display: flex; align-items: center; justify-content: center; min-width: 0; font: 600 12px/1 var(--sans); color: #fff; white-space: nowrap; overflow: hidden; }
+#hebb-clusters .cr-seg.dead { background: var(--c-other); }
+
+/* more inputs */
+#hebb-clusters .table-scroll { margin: 4px 0 12px; }
+#hebb-clusters table.data th { font-size: 12px; }
+#hebb-clusters .eq { overflow-x: auto; overflow-y: hidden; }

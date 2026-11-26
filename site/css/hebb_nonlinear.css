@@ -1,0 +1,21 @@
+/* Part I, section "nonlinear" (figures in js/hebb_nonlinear*.js). Every rule is scoped to the section root. */
+#hebb-nonlinear .nl-slot-transfer { min-height: 360px; }
+#hebb-nonlinear .nl-slot-groups { min-height: 470px; }
+#hebb-nonlinear .nl-slot-skew { min-height: 300px; }
+#hebb-nonlinear .nl-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 6px 24px; margin-bottom: 8px; }
+#hebb-nonlinear .nl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px 26px; align-items: start; }
+#hebb-nonlinear .nl-pair > * { min-width: 0; }
+#hebb-nonlinear .nl-readout { font: 13px/1.5 var(--sans); color: var(--ink-2); margin: 10px 0 0; }
+#hebb-nonlinear .nl-readout p { margin: 4px 0; }
+#hebb-nonlinear .nl-cov-note { margin: 0 0 8px; }
+#hebb-nonlinear .nl-tri-svg { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; overflow: visible; }
+#hebb-nonlinear .nl-tri-svg text { font: 12px var(--sans); fill: var(--fg); }
+#hebb-nonlinear .nl-tri-svg text.nl-corner { font-size: 10.5px; fill: var(--mute); }
+#hebb-nonlinear .nl-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font: 12px/1.4 var(--sans); color: var(--ink-2); }
+#hebb-nonlinear .nl-key { display: inline-flex; align-items: center; gap: 6px; }
+#hebb-nonlinear .nl-key svg { flex: none; }
+#hebb-nonlinear details.more .fig { margin-top: 1em; }
+@media (max-width: 560px) {
+  #hebb-nonlinear .nl-slot-groups { min-height: 820px; }
+  #hebb-nonlinear .nl-slot-transfer { min-height: 640px; }
+}

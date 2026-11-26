@@ -1,0 +1,71 @@
+/* Part I, section 4 (recovery). Every rule is scoped to #hebb-recovery. */
+#hebb-recovery .hr-loading { font: 13px/1.5 var(--sans); color: var(--mute); margin: 8px 0; }
+#hebb-recovery .hr-pipe-slot { min-height: 640px; }
+#hebb-recovery .hr-pool-slot { min-height: 560px; }
+#hebb-recovery .hr-same-slot { min-height: 150px; }
+#hebb-recovery .hr-line-slot { min-height: 330px; }
+#hebb-recovery .hr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 2px 0 12px; }
+#hebb-recovery .hr-controls .u-field { margin: 0; }
+
+/* figure 1: weights -> H -> measured, then completion vs truth */
+#hebb-recovery .hr-row1 { display: grid; grid-template-columns: minmax(0, 1.35fr) auto minmax(0, .62fr) auto minmax(0, 1.25fr); align-items: start; gap: 4px; }
+#hebb-recovery .hr-row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 4px; max-width: 640px; }
+#hebb-recovery .hr-panel { min-width: 0; }
+#hebb-recovery .hr-head { display: flex; flex-direction: column; gap: 1px; margin-bottom: 6px; min-height: 34px; }
+#hebb-recovery .hr-kicker { font: 600 10.5px/1.2 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+#hebb-recovery .hr-title { font: 600 13.5px/1.3 var(--sans); color: var(--fg); }
+#hebb-recovery .hr-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; align-self: center; padding: 0 2px; color: var(--mute); text-align: center; }
+#hebb-recovery .hr-arrow span { font: 11px/1.3 var(--sans); }
+#hebb-recovery .hr-arrow b { font: 400 24px/1 var(--sans); color: var(--ink-2); }
+#hebb-recovery .hr-down { font: 12px/1.4 var(--sans); color: var(--mute); margin: 14px 0 8px; }
+#hebb-recovery .hr-stat { font: 13px/1.55 var(--sans); color: var(--ink-2); margin: 12px 0 0; }
+#hebb-recovery .hr-stat .hr-big { font-size: 15px; color: var(--fg); }
+#hebb-recovery .hr-mute { color: var(--mute); }
+#hebb-recovery .hr-meas { width: 100%; height: auto; display: block; }
+#hebb-recovery .hr-meas-lab { font: 600 10.5px var(--sans); fill: var(--ink-2); }
+#hebb-recovery .hr-meas-tick { font: 9.5px var(--sans); fill: var(--mute); }
+#hebb-recovery .hr-meas-key { font: 11.5px/1.4 var(--sans); color: var(--mute); margin-top: 4px; }
+
+/* two second moments, same weights */
+#hebb-recovery .hr-same { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 12px; }
+#hebb-recovery .hr-same-head { font: 600 13.5px/1.3 var(--sans); color: var(--fg); margin-bottom: 8px; }
+#hebb-recovery .hr-same-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 12px 22px; align-items: start; }
+#hebb-recovery .hr-net-svg { width: 150px; height: auto; display: block; }
+#hebb-recovery .hr-net-w { font: 11px var(--sans); fill: var(--ink-2); }
+#hebb-recovery .hr-net-lab { font: 11.5px var(--sans); fill: var(--fg); }
+#hebb-recovery .hr-net-cap { font: 11.5px/1.45 var(--sans); color: var(--mute); text-align: center; }
+#hebb-recovery .hr-case { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: start; }
+#hebb-recovery .hr-case-name { grid-column: 1 / -1; font: 600 13px/1.3 var(--sans); }
+#hebb-recovery .hr-mat { display: grid; grid-template-columns: repeat(2, 38px); grid-auto-rows: 30px; gap: 2px; }
+#hebb-recovery .hr-mat span { display: flex; align-items: center; justify-content: center; font: 500 11.5px var(--sans); font-variant-numeric: tabular-nums; border-radius: 2px; }
+#hebb-recovery .hr-case-rows { font: 12.5px/1.6 var(--sans); color: var(--ink-2); }
+#hebb-recovery .hr-yes { color: var(--fg); }
+#hebb-recovery .hr-no { color: var(--accent); }
+
+/* figure 2 */
+#hebb-recovery .hr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px 26px; }
+#hebb-recovery .hr-film-head { font: 600 12.5px/1.4 var(--sans); color: var(--ink-2); margin: 18px 0 8px; }
+#hebb-recovery .hr-film { display: flex; flex-wrap: wrap; gap: 12px 10px; align-items: flex-start; }
+#hebb-recovery .hr-film-cell { display: flex; flex-direction: column; align-items: flex-start; }
+#hebb-recovery .hr-film-top { font: 600 12px/1.3 var(--sans); color: var(--fg); margin: 0 0 3px; }
+#hebb-recovery .hr-film-foot { font: 11.5px/1.4 var(--sans); color: var(--ink-2); margin-top: 1px; }
+#hebb-recovery .hr-film-true { padding-left: 10px; border-left: 1px solid var(--line); }
+#hebb-recovery .hr-film .chart { margin: 0; }
+#hebb-recovery .hr-note { font: 12.5px/1.5 var(--sans); color: var(--ink-2); }
+
+@media (max-width: 900px) {
+  #hebb-recovery .hr-row1 { grid-template-columns: minmax(0, 1fr) minmax(0, .5fr); gap: 14px 16px; }
+  #hebb-recovery .hr-row1 .hr-m { grid-column: 1 / -1; }
+  #hebb-recovery .hr-arrow { display: none; }
+  #hebb-recovery .hr-row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  #hebb-recovery .hr-same-row { grid-template-columns: minmax(0, 1fr); }
+  #hebb-recovery .hr-net { display: flex; align-items: center; gap: 12px; }
+  #hebb-recovery .hr-net-cap { text-align: left; }
+  #hebb-recovery .hr-pipe-slot { min-height: 900px; }
+}
+@media (max-width: 560px) {
+  #hebb-recovery .hr-row1, #hebb-recovery .hr-row2 { grid-template-columns: minmax(0, 1fr); }
+}
+#hebb-recovery .hr-film-map { width: 100px; }
+#hebb-recovery .hr-film-true .hr-film-map { width: 132px; }
+#hebb-recovery .hr-ctl table { font-size: 13px; }

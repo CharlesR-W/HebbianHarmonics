@@ -1,2 +1,129 @@
 <h2>Reading the input statistics out of the weights</h2>
-<p class="placeholder"><span class="ph-tag">In preparation</span> This section is being written.</p>
+<p class="lede">At a fixed point every surviving synapse's weight is a second moment minus $\theta$, divided by $\lambda$, and
+the mixtures $H$ can be computed from the weights alone. So when $\theta$ and $\lambda$ are known, the weights are linear
+equations on the inputs' second moment $C$; the question is how many.</p>
+
+<figure class="fig wide card" id="hebb-recovery-fig-pipeline">
+  <div class="fig-title" data-slot="hebb-recovery-title1">A trained network's weights give a few independent equations
+    for the 78 entries of the inputs' second moment; the rest has to be chosen.</div>
+  <div class="fig-sub">Pick the threshold the network was trained at. Hover any cell or bar.</div>
+  <div data-slot="hebb-recovery-pipeline" class="hr-pipe-slot"><p class="hr-loading">Loading the trained networks…</p></div>
+  <div class="hr-same" id="hebb-recovery-same">
+    <div class="hr-same-head">Two different second moments leave exactly the same weights</div>
+    <div data-slot="hebb-recovery-same" class="hr-same-slot"></div>
+  </div>
+  <figcaption>Read left to right: the learned weights, the mixtures $H$ computed from them, what each group of copies
+  measures ($(Ch)_b = \theta + \lambda w_b$ on its own inputs, only $\le \theta$ on the others), and the smallest second
+  moment consistent with all of it, next to the truth on one colour scale. Below, one neuron whose weights fit two
+  different second moments: the weights cannot even tell whether the eigenvalue they measure is the top one.</figcaption>
+  <details class="fig-details"><summary>Details</summary>
+    <div data-slot="hebb-recovery-details1"><p>Loading…</p></div>
+  </details>
+</figure>
+
+<figure class="fig wide card" id="hebb-recovery-fig-pool">
+  <div class="fig-title" data-slot="hebb-recovery-title2">Pooling networks trained at different thresholds adds
+    equations.</div>
+  <div class="fig-sub">Each threshold changes which parts form and where their eigenvectors point, so each adds new
+    equations. Hover the curves.</div>
+  <div data-slot="hebb-recovery-pool" class="hr-pool-slot"><p class="hr-loading">Loading…</p></div>
+  <figcaption>Left: independent equations against the number of thresholds pooled (line: average over random sets of
+  thresholds; band: smallest to largest); right: the completion's error, with the share of $C$ that the equations do
+  not reach at all. The small maps show the completion as thresholds are added, and the table repeats the full pooling for
+  other second moments.</figcaption>
+  <details class="fig-details"><summary>Details</summary>
+    <div data-slot="hebb-recovery-details2"><p>Loading…</p></div>
+  </details>
+</figure>
+
+<details class="more" id="hebb-recovery-line">
+  <summary>Plot: every resolved synapse sits on the rule's line</summary>
+  <div data-slot="hebb-recovery-line" class="hr-line-slot"></div>
+  <p class="hr-note" data-slot="hebb-recovery-linenote"></p>
+</details>
+
+<details class="deriv" id="hebb-recovery-deriv">
+  <summary>What the weights determine, and what they cannot</summary>
+  <p><strong>The equations.</strong> Assume, as in sections 2 and 3, complete potential wiring, a grounded network at a
+  fixed point of the rule with no floor, and known $\theta$ and $\lambda$. Write $m_{ib} = \mathbb E[u_i g_b] = (C h_i)_b$
+  and $m_{ij} = \mathbb E[u_i u_j] = h_i^\top C h_j$ (section 1). At a fixed point every synapse has
+  $\lambda w = [m - \theta]_+$, so</p>
+  <div class="eq" id="hebb-recovery-eq-ib" data-num="1">$$(C h_i)_b = \theta + \lambda w_{ib} \quad \text{if } w_{ib} > 0,$$</div>
+  <div class="eq" id="hebb-recovery-eq-ii" data-num="2">$$h_i^\top C h_j = \theta + \lambda w_{ij} \quad \text{if } w_{ij} > 0,$$</div>
+  <div class="eq" id="hebb-recovery-eq-dead" data-num="3">$$m \le \theta \quad \text{on a synapse with } w = 0 .$$</div>
+  <p>$H$ is computed from the weights, so with $\langle X, Y\rangle = \sum_{ab} X_{ab} Y_{ab}$ the left sides of (1) and
+  (2) are known linear functions of the unknown symmetric matrix $C$: $\langle C, e_b h_i^\top\rangle$ and
+  $\langle C, h_i h_j^\top\rangle$. $C$ has $B(B+1)/2$ free entries (78 for $B = 12$). The bound (3) is on
+  $(C h_i)_b = \sum_c h_{ic} C_{bc}$, an average of row $b$ of $C$ weighted by $h_i$; it bounds that average, not any
+  entry. In a simulation with floor $f$ and final drift bound $r$, (1) and (2) hold to within $r$ on resolved live
+  synapses and (3) becomes $m \le \theta + \lambda f + r$ on pinned ones; unresolved synapses, and every synapse of a
+  neuron with no resolved path to an input, are not used.</p>
+
+  <p><strong>A group of copies gives one eigenpair.</strong> Take a group of copies with input weights $w_b$, support
+  $S = \{b : w_b > 0\}$ and $a = \sum_b w_b$. Each copy's lateral synapses lead to copies at its own voltage or have
+  zero weight, so its voltage is $\sum_b w_b g_b / a$: $h = w / a$. Then (1) on $S$ reads</p>
+  <div class="eq" id="hebb-recovery-eq-group" data-num="4">$$C_{SS}\, h_S = \theta\,\mathbf 1_S + c\, h_S, \qquad c = \lambda a,
+  \qquad\text{equivalently}\qquad A_{SS}\, h_S = c\, h_S ,$$</div>
+  <p>using $\mathbf 1^\top h = 1$ and $A = C - \theta \mathbf 1 \mathbf 1^\top$. The lateral equations inside the group
+  add nothing: $h^\top C h = h_S^\top(\theta \mathbf 1 + c\, h_S) = \theta + c\,|h|^2$ already follows from (4). The
+  $|S|$ equations (4) are independent: $\sum_{b \in S} \alpha_b \langle C, e_b h^\top \rangle = \langle C, \alpha
+  h^\top\rangle$ vanishes for every symmetric $C$ only if $\alpha h^\top + h \alpha^\top = 0$; applying this to $h$ gives
+  $\alpha = t h$, and then $2t\, h h^\top = 0$ forces $t = 0$. So $K$ groups give at most $\sum_k |S_k|$ independent
+  equations, which is at most $B$ when the supports are disjoint, against $B(B+1)/2$ unknowns. What a group reports
+  is the vector $C_{SS} h_S$, i.e. one eigenpair $(c, h_S)$ of $A_{SS}$. The rest of $C$ enters only through (3):
+  $(C h_k)_b \le \theta$ off the support, $h_k^\top C h_l \le \theta$ between groups. Any symmetric $X$ with
+  $X_{S_k S_k} h_k = 0$ for every group can be added to $C$ without changing a single weight, as long as $C + X$ stays
+  positive semidefinite and within the bounds (3).</p>
+
+  <p><strong>Two second moments, the same weights.</strong> Take $B = 2$, $\theta = 0.2$, $\lambda = 1$ and one neuron
+  with input weights $w = (\tfrac12, \tfrac12)$ (or any number of copies of it, with lateral weights $\tfrac12$). Then
+  $h = (\tfrac12, \tfrac12)$ and</p>
+  <div class="eq" id="hebb-recovery-eq-pair" data-num="5">$$C_1 = \begin{pmatrix} 1 & 0.4 \\ 0.4 & 1 \end{pmatrix},
+  \qquad C_2 = \begin{pmatrix} 1.4 & 0 \\ 0 & 1.4 \end{pmatrix}, \qquad C_1 h = C_2 h = \begin{pmatrix} 0.7 \\ 0.7
+  \end{pmatrix} = \theta \mathbf 1 + \lambda w ,$$</div>
+  <p>so the same weights are a fixed point for both. So is every $C_\beta$ with diagonal $1.4 - \beta$ and off-diagonal
+  $\beta$ ($\beta \le 0.7$ keeps it positive semidefinite). Its $A$ has eigenvalue $c = 1$ along $h$ and $1.4 - 2\beta$
+  along $(1, -1)$, so the measured eigenvalue is the top one for $\beta \ge 0.2$ ($C_1$) and not for $\beta < 0.2$
+  ($C_2$). For the single neuron, a perturbation $\delta$ with $\mathbf 1^\top \delta = 0$ leaves $a$ unchanged and moves
+  $h$ by $\delta / a$, so on the support $\dot\delta = (A - cI)\,\delta / a$: along $(1, -1)$ it grows at rate
+  $0.4 - 2\beta$, decaying under $C_1$ and growing under $C_2$. The weights cannot certify that a measured eigenvalue is
+  the top one; that takes the further assumption that the network sits at a stable fixed point, which is not a linear
+  equation on $C$.</p>
+
+  <p><strong>The completion.</strong> The figures show the smallest positive semidefinite matrix that satisfies (1)
+  and (2) on every resolved live synapse and (3) on every pinned one:</p>
+  <div class="eq" id="hebb-recovery-eq-completion" data-num="6">$$\hat C = \operatorname*{arg\,min}_{C \succeq 0}
+  \ \|C\|_F \quad \text{subject to (1), (2), (3)} .$$</div>
+  <p>The objective is strictly convex and the constraints cut out a closed convex set that contains the true $C$, so
+  $\hat C$ exists and is unique. Without the last two constraints $\hat C$ is the orthogonal projection of the true $C$
+  onto the span of the measurement matrices: it agrees with $C$ on every combination the weights measure and is zero
+  in every direction they miss. For one group, with $y = \theta \mathbf 1_S + c\, h_S$ and $h = h_S$,</p>
+  <div class="eq" id="hebb-recovery-eq-onegroup" data-num="7">$$\hat C_{SS} = \frac{y h^\top + h y^\top}{|h|^2} -
+  \frac{(h^\top y)\, h h^\top}{|h|^4}, \qquad \text{zero elsewhere.}$$</div>
+  <p>It satisfies $\hat C_{SS} h = y$, and it has the form $v h^\top + h v^\top$, which is orthogonal to every symmetric
+  $X$ with $X h = 0$ (since $\langle X, v h^\top + h v^\top\rangle = 2 v^\top X h = 0$); so it is the smallest solution.
+  Positivity and the bounds are imposed as constraints in (6), not by clipping negative eigenvalues afterwards, which
+  would break (1) and (2); the figure Details give the checks. Minimum norm is a choice: it adds nothing the weights do
+  not require, measured in the Frobenius norm. Another rule, for example maximum entropy at fixed trace, would pick a
+  different matrix with exactly the same weights.</p>
+
+  <p><strong>From weights to a distribution: three separate steps.</strong></p>
+  <div class="eq" id="hebb-recovery-eq-arrows" data-num="8">$$w \;\xrightarrow{\text{(i)}}\;
+  \text{(1)–(3)} \;\xrightarrow{\text{(ii)}}\; \mathbb E[\phi\phi^\top] \;\xrightarrow{\text{(iii)}}\;
+  \text{law of } x$$</div>
+  <p>From the weights $w$ to the measured combinations (1) to (3), then to the full second moment, then to the
+  distribution of the stimulus $x$, where the inputs are features $g = \phi(x)$ and so $C = \mathbb E[\phi(x)\phi(x)^\top]$. Step (i)
+  is exact under the hypotheses above: equations (1) to (3). Step (ii) holds only if the measured combinations span all
+  symmetric matrices (rank $B(B+1)/2$), or if $C$ is known in advance to lie in a family they pin down. One network of
+  copies gives at most $\sum_k |S_k|$; pooling thresholds gives more (second figure). Step (iii) holds only if second
+  moments determine the law. The rule sees the uncentred moment $C = \Sigma_g + \mu\mu^\top$, so not even the mean and
+  the covariance are separated.</p>
+  <p><em>A case where all three steps work.</em> One-hot features on a known finite alphabet, $\phi(x) = e_x$, give
+  $C = \operatorname{diag}(p)$, whose diagonal is the distribution $p$. Knowing that $C$ is diagonal leaves $B$
+  unknowns, and each live input synapse gives one of them: (1) reads $p_b\, h_{ib} = \theta + \lambda w_{ib}$, so
+  $p_b = (\theta + \lambda w_{ib}) / h_{ib}$. Symbols with no live input synapse get only the bound (3).
+  <span data-slot="hebb-recovery-onehot"></span></p>
+  <p><em>A case where step (iii) fails.</em> With $g = x$, a standard Gaussian vector and a vector of independent fair
+  $\pm 1$ signs both have $C = I$. The mean-field rule sees only $C$, so every fixed point of one is a fixed point of
+  the other, with the same weights and the same stability: no reading of the weights can tell them apart.</p>
+</details>

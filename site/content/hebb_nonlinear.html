@@ -1,2 +1,209 @@
 <h2>Nonlinear neurons from an on-site potential</h2>
-<p class="placeholder"><span class="ph-tag">In preparation</span> This section is being written.</p>
+
+<p>Give each neuron a convex potential $V_i(u_i)$ of its own voltage with a kink, such as a stiffness that switches on
+below a threshold, and it becomes a nonlinear unit: its voltage is a response function $u_i = F_i(g)$ of the stimulus
+instead of a fixed mixture $h_i\cdot g$, and Hebb's rule compares these functions in $L^2(p)$, with the inner product
+$\langle f, f'\rangle = \mathbb E_g[f(g)\,f'(g)]$ over the stimulus distribution, where the linear network used the metric
+of $C$. For centred Gaussian inputs an isolated group of identical neurons at a fixed point satisfies the condition of
+<a href="#hebb/hebb-clusters">section 3</a>, a positive eigenvector of a principal submatrix, but of
+$\Sigma_g - \theta_{\rm eff}\mathbf 1\mathbf 1^\top$ with a threshold $\theta_{\rm eff}$ that the potential raises group by
+group, and when the neurons share one potential, every group our training runs produced sat on a top-eigenvector solution;
+for other inputs the choice depends on more than the covariance.</p>
+
+<figure class="fig wide card" id="hebb-nonlinear-fig-potential">
+  <div class="fig-title">A convex potential bends the neuron's response, and its average slope raises the threshold its synapses see</div>
+  <div class="fig-sub">Move the sliders. One neuron on its own, driven along its input direction.</div>
+  <div data-slot="hebb-nonlinear-transfer" class="nl-slot nl-slot-transfer"><p class="u-help">loading…</p></div>
+  <figcaption>(a) The potential: below its threshold $t$ it is the energy of a resistor of conductance $k$ to a battery held
+  at $t$, which pulls the voltage up towards $t$. (b) The voltage against the input $x = h\cdot g$ (dashed: a linear
+  neuron; shaded: how often each $x$ occurs for Gaussian inputs); the average slope $\kappa a$ is the fraction of a linear
+  neuron's input–voltage moment $\mathbb E[g_b\,u]$ that this neuron keeps, and it divides the threshold:
+  $\theta_{\rm eff} = \theta/\kappa a$.</figcaption>
+  <details class="fig-details"><summary>Details</summary>
+    <p>A single neuron with input weights $w = a h$ ($\sum_b h_b = 1$, total input conductance $a$) and no lateral
+    synapses, so its current is $I = w\cdot g = a x$. Potential (<a href="#hebb/hebb-nonlinear-eq-V">3</a>) with
+    $k_{lo} = k$, $k_{hi} = 0$: the voltage is $u = x$ for $x \ge t$ and $u = (a x + k t)/(a + k)$ below. $x$ and $u$ are in
+    units of the standard deviation of $h\cdot g$, so $x \sim \mathcal N(0, 1)$ and, from
+    (<a href="#hebb/hebb-nonlinear-eq-kappa">11</a>) with $s = 1$, $\kappa a = \Pr(x > t) + \Pr(x &lt; t)\,a/(a + k)$.
+    Everything is computed in the page.</p>
+  </details>
+</figure>
+
+<figure class="fig wide card" id="hebb-nonlinear-fig-groups">
+  <div class="fig-title">Groups of rectifying neurons sit where section 3's condition puts them, at a threshold raised by the potential</div>
+  <div class="fig-sub">Pick the input covariance and threshold, and whether the neurons share one threshold $t$. Hover a group.</div>
+  <div data-slot="hebb-nonlinear-groups" class="nl-slot nl-slot-groups"><p class="u-help">loading…</p></div>
+  <figcaption>Left, input space: each group of trained rectifying neurons (a dot that grows with the number of neurons) at its
+  average input mixture (mean normalised local embedding), rings at the valid top solutions of the isolated-group equation
+  (with spread thresholds, where no such equation applies: the top eigenvector of each group's own block at its own
+  $\theta_{\rm eff}$, a consistency check), and diamonds where the linear network, trained from the same start on the same
+  inputs, puts its groups. Right: each group's response along its input direction, up to eight members (dashed: a linear
+  neuron with the same mixture); with one shared threshold the members are copies, with spread thresholds they differ but
+  keep nearly one direction.</figcaption>
+  <details class="fig-details"><summary>Details</summary>
+    <div data-slot="hebb-nonlinear-groups-details"><p>loading…</p></div>
+  </details>
+</figure>
+
+<details class="more" id="hebb-nonlinear-more-skew">
+  <summary>Beyond Gaussian inputs: the same covariance, a different choice</summary>
+  <figure class="fig card" id="hebb-nonlinear-fig-skew">
+    <div class="fig-title">With equal variances, rectifying neurons leave the input that is skewed downwards</div>
+    <div class="fig-sub">Pick the threshold. Hover a bar.</div>
+    <div data-slot="hebb-nonlinear-skew" class="nl-slot nl-slot-skew"><p class="u-help">loading…</p></div>
+    <figcaption>Three independent inputs of variance 1, so $C = I$: $g_1$ skewed upwards (a centred exponential), $g_2$
+    Gaussian, $g_3$ skewed downwards (its mirror image). Linear neurons cannot tell them apart and settle on all three; for
+    rectifying copies on input $b$ alone ($k_{lo} = 3$, $\lambda = 1$) a fixed point exists only for
+    $\theta &lt; \mathbb E[g_b^2;\, g_b &gt; 0]$, which is $2/e \approx 0.74$, $1/2$ and $1 - 2/e \approx 0.26$
+    (<a href="#hebb/hebb-nonlinear-eq-skew">12</a>).</figcaption>
+    <details class="fig-details"><summary>Details</summary>
+      <div data-slot="hebb-nonlinear-skew-details"><p>loading…</p></div>
+    </details>
+  </figure>
+</details>
+
+<details class="deriv" id="hebb-nonlinear-deriv-model">
+  <summary>The on-site potential, response functions and the local harmonic embedding</summary>
+
+  <p><b>Energy and node equation.</b> Each interior neuron gets a convex on-site potential $V_i$. The energy of the
+  network, each pair counted once, is</p>
+  <div class="eq" id="hebb-nonlinear-eq-energy" data-num="1">$$E(u; g) = \tfrac12 \sum_{i&lt;j} w_{ij}\,(u_i - u_j)^2 + \tfrac12 \sum_{i,b} w_{ib}\,(u_i - g_b)^2 + \sum_i V_i(u_i),$$</div>
+  <p>and for each stimulus the voltages settle at its minimum. Setting $\partial E/\partial u_i = 0$,</p>
+  <div class="eq" id="hebb-nonlinear-eq-node" data-num="2">$$d_i\,u_i + V_i'(u_i) = I_i := \sum_j w_{ij}\,u_j + \sum_b w_{ib}\,g_b, \qquad d_i = \sum_j w_{ij} + \sum_b w_{ib}.$$</div>
+  <p>With $V = 0$ this is Kirchhoff's law of <a href="#hebb/hebb-model">section 1</a>. Write $a_i = \sum_b w_{ib}$ for a
+  neuron's total input conductance.</p>
+
+  <p><b>The potential sets the transfer function.</b> Read (<a href="#hebb/hebb-nonlinear-eq-node">2</a>) for one neuron with
+  its current $I_i$ given: $u_i = \phi_{d_i}(I_i)$ with $\phi_d := (d\,\mathrm{id} + V')^{-1}$. Because $V'$ is continuous
+  and non-decreasing and $d &gt; 0$, $d\,\mathrm{id} + V'$ is strictly increasing and onto, so $\phi_d$ exists, is
+  non-decreasing and $1/d$-Lipschitz, with slope $1/(d + V''(u))$ wherever $V''$ exists: $d\,\mathrm{id} + V'$ is the
+  inverse transfer function. A quadratic $V$ changes only the gain and the offset; a kink makes the unit nonlinear. The default
+  potential is the two-slope quadratic</p>
+  <div class="eq" id="hebb-nonlinear-eq-V" data-num="3">$$V(u) = \tfrac{k_{lo}}{2}\,(u - t)_-^2 + \tfrac{k_{hi}}{2}\,(u - t)_+^2 ,$$</div>
+  <p>used here with $k_{hi} = 0$: above $t$ the neuron is linear, $u = I/d$; below, $u = (I + k_{lo}t)/(d + k_{lo})$,
+  compressed towards $t$ (a leaky rectifier; as $k_{lo} \to \infty$, $u = \max(I/d,\,t)$). The term
+  $\tfrac{k}{2}(u - t)^2$ is exactly the energy of a resistor of conductance $k$ from the neuron to a battery at voltage
+  $t$; the two-slope potential connects that resistor, through a diode, only while $u &lt; t$.</p>
+
+  <p><b>One response function per neuron.</b> Assume $w \ge 0$ symmetric, every $V_i$ convex and $C^1$, and a grounded
+  network (every neuron has a path of positive weights to an input). Then $L_{II}$ is positive definite, so
+  $E(\cdot\,; g)$ is strictly convex and coercive: it has exactly one minimiser, where
+  (<a href="#hebb/hebb-nonlinear-eq-node">2</a>) holds. Call it $u = F(g)$; the $F_i$ are the response functions (they
+  depend on $W$), and for linear neurons $F_i(g) = h_i\cdot g$. They are monotone and non-expansive:</p>
+  <div class="eq" id="hebb-nonlinear-eq-mono" data-num="4">$$g \le g' \;\Rightarrow\; F(g) \le F(g'), \qquad \max_i |F_i(g) - F_i(g')| \le \max_b |g_b - g'_b| .$$</div>
+  <p>Proof: let $u = F(g)$, $u' = F(g')$, $m = \max_b (g_b - g'_b)$ and $\delta = \max_i (u_i - u'_i)$, and suppose
+  $\delta &gt; \max(m, 0)$. At a maximising $i$, subtract the two copies of (<a href="#hebb/hebb-nonlinear-eq-node">2</a>);
+  since $V_i'(u_i) \ge V_i'(u'_i)$,
+  $d_i\delta \le \sum_j w_{ij}(u_j - u'_j) + \sum_b w_{ib}(g_b - g'_b) \le (d_i - a_i)\,\delta + a_i m$, so $a_i = 0$ and
+  every neighbour $j$ with $w_{ij} &gt; 0$ is also a maximiser. Following positive weights from $i$ reaches a neuron with
+  $a_i &gt; 0$, a contradiction. Hence $\delta \le \max(m, 0)$; $g \le g'$ gives $m \le 0$, and exchanging $g, g'$ gives the
+  bound.</p>
+
+  <p><b>Hebb's rule in $L^2(p)$.</b> The rule is unchanged on every synapse:</p>
+  <div class="eq" id="hebb-nonlinear-eq-rule" data-num="5">$$\dot w_{ij} = \big[\langle F_i, F_j\rangle - \theta\big]_+ - \lambda w_{ij}, \qquad \dot w_{ib} = \big[\langle F_i, e_b\rangle - \theta\big]_+ - \lambda w_{ib},$$</div>
+  <p>with $\langle f, f'\rangle = \mathbb E_{g\sim p}[f(g)\,f'(g)]$ and $e_b(g) = g_b$, the response function of input $b$.
+  Every neuron, input or interior, is now a vector in $L^2(p)$, and the rule reads their Gram matrix. For linear neurons
+  $\langle F_i, F_j\rangle = h_i^\top C h_j$ and $\langle F_i, e_b\rangle = (C h_i)_b$, the rule of
+  <a href="#hebb/hebb-rule">section 2</a>: $C$ is the inner product of $L^2(p)$ restricted to linear functions.</p>
+
+  <p><b>The local harmonic embedding.</b> Wherever every $V_i$ is twice differentiable at $F_i(g)$ (for the two-slope
+  potential: wherever no neuron sits exactly at its threshold, which is almost every $g$ when the stimulus has a density),
+  differentiate (<a href="#hebb/hebb-nonlinear-eq-node">2</a>) in $g$:</p>
+  <div class="eq" id="hebb-nonlinear-eq-J" data-num="6">$$J(g) := \frac{\partial F}{\partial g} = \big(L_{II} + K(g)\big)^{-1} W_{IB}, \qquad K(g) = \mathrm{diag}\big(V_i''(F_i(g))\big) \ge 0 .$$</div>
+  <p>$L_{II} + K$ is positive definite with non-positive off-diagonal entries (a non-singular M-matrix), so its inverse is
+  entrywise non-negative and $J \ge 0$. Since $L_{II}\mathbf 1 = W_{IB}\mathbf 1$,</p>
+  <div class="eq" id="hebb-nonlinear-eq-Jsum" data-num="7">$$J\mathbf 1 = \mathbf 1 - (L_{II} + K)^{-1} K\,\mathbf 1 \;\le\; \mathbf 1 ,$$</div>
+  <p>with strict inequality in row $i$ exactly when neuron $i$ is, or is joined by a path of positive lateral weights to, a
+  neuron whose potential is curved at that $g$. Row $J_i(g)$ is the neuron's local harmonic embedding: a mixture of the
+  inputs whose weights sum to at most one. For the two-slope potential the missing weight goes to the batteries: on a
+  region of stimuli where the set
+  of neurons below threshold is fixed, (<a href="#hebb/hebb-nonlinear-eq-node">2</a>) is linear and
+  $F(g) = J g + (L_{II} + K)^{-1}K\,t$, the harmonic embedding of a network whose boundary also contains, for every
+  neuron with $V_i'' &gt; 0$ there, a battery at $t_i$ behind the conductance $V_i''$. So $F$ is piecewise affine, and
+  $F = Hg$ on the region where every neuron sits on a flat part of its potential.</p>
+
+  <p><b>What every fixed point satisfies.</b> Under the hypotheses of <a href="#hebb/hebb-clusters">section 3</a> (complete
+  potential wiring, a grounded network, zero floor), a fixed point of (<a href="#hebb/hebb-nonlinear-eq-rule">5</a>) has
+  $\lambda w_{ij} = k_{ij} := [\langle F_i, F_j\rangle - \theta]_+$ and $\lambda w_{ib} = q_{ib} := [\langle F_i, e_b\rangle - \theta]_+$.
+  Multiply (<a href="#hebb/hebb-nonlinear-eq-node">2</a>) by $\lambda$ and substitute: for every stimulus $g$,</p>
+  <div class="eq" id="hebb-nonlinear-eq-fp" data-num="8">$$\lambda\,V_i'\big(F_i(g)\big) = q_i\cdot g - (\mathbf 1^\top q_i)\,F_i(g) + \sum_{j \ne i} k_{ij}\,\big(F_j(g) - F_i(g)\big).$$</div>
+  <p>With $V = 0$ and $F_i = h_i\cdot g$ this is section 3's identity, coefficient by coefficient. The potential term is new,
+  and it breaks a symmetry of the linear model: there, scaling every weight by the same factor leaves $H$ unchanged, so
+  $\lambda$ only sets the size of the weights; here the weights compete with the potential, so $\lambda$ changes the
+  response functions; on solutions whose conductances grow large compared with the stiffness of the potential, the
+  potential washes out.</p>
+</details>
+
+<details class="deriv" id="hebb-nonlinear-deriv-groups">
+  <summary>Groups of copies: section 3's condition at a raised threshold, and what changes beyond Gaussian inputs</summary>
+
+  <p><b>Gaussian inputs.</b> For centred Gaussian $g \sim \mathcal N(0, \Sigma_g)$ with $\Sigma_g$ nonsingular and any
+  Lipschitz $f$, integration by parts against the Gaussian density gives Stein's lemma, $\mathbb E[g\,f(g)] = \Sigma_g\,\mathbb E[\nabla f(g)]$. Each
+  $F_i$ is Lipschitz by (<a href="#hebb/hebb-nonlinear-eq-mono">4</a>), so in every network the input moments are those of
+  a linear neuron whose embedding is the average local embedding $\bar h_i := \mathbb E_g[J_i(g)]$ (non-negative, summing
+  to $\mathbf 1^\top\bar h_i \le 1$):</p>
+  <div class="eq" id="hebb-nonlinear-eq-stein" data-num="9">$$\langle F_i, e_b\rangle = (\Sigma_g\,\bar h_i)_b .$$</div>
+  <p>With a mean, $g \sim \mathcal N(\mu, \Sigma_g)$, add $\mu_b\,\mathbb E[F_i]$. The lateral moments
+  $\langle F_i, F_j\rangle$ do not reduce to the average embeddings in this way.</p>
+
+  <p><b>An isolated group of copies.</b> Take $n$ neurons with the same potential $V$ and the same input weights $w$
+  ($a = \mathbf 1^\top w &gt; 0$), any lateral weights among them, and every lateral synapse to the rest of the network
+  dead (zero floor). If all members have the same voltage, the lateral currents inside the group cancel and
+  (<a href="#hebb/hebb-nonlinear-eq-node">2</a>) reads $a u + V'(u) = w\cdot g$ for each; by uniqueness that is the
+  equilibrium, so every member responds with $F(g) = \phi_a(w\cdot g)$, $J = \phi_a'(w\cdot g)\,w$ and
+  $\bar h = \kappa w$, where $\kappa := \mathbb E[\phi_a'(w\cdot g)] \in (0, 1/a]$. The input synapses' fixed point
+  $\lambda w_b = [\kappa(\Sigma_g w)_b - \theta]_+$ becomes, with $h = w/a$ (so $\sum_b h_b = 1$ and
+  $\theta = \theta\,\mathbf 1^\top h$),</p>
+  <div class="eq" id="hebb-nonlinear-eq-group" data-num="10">$$\big[(\Sigma_g - \theta_{\rm eff}\mathbf 1\mathbf 1^\top)\,h\big]_+ = \frac{\lambda}{\kappa}\,h, \qquad \theta_{\rm eff} = \frac{\theta}{\kappa a} .$$</div>
+  <p>This is section 3's equation $[A h]_+ = c\,h$ with $A = \Sigma_g - \theta_{\rm eff}\mathbf 1\mathbf 1^\top$ and
+  $c = \lambda/\kappa$: on the support $S$ of $h$, $h_S$ is a positive eigenvector of the principal submatrix
+  $(\Sigma_g - \theta_{\rm eff}\mathbf 1\mathbf 1^\top)_{SS}$ with eigenvalue $\lambda/\kappa$, and
+  $(\Sigma_g h)_b \le \theta_{\rm eff}$ off $S$. A linear neuron has $\kappa = 1/a$, so $\theta_{\rm eff} = \theta$ and
+  $c = \lambda a$, as in section 3.</p>
+
+  <p><b>What is new.</b></p>
+  <ul>
+    <li>$\kappa a \le 1$, with equality only if $V'' = 0$ at the response $\phi_a(w\cdot g)$ for almost every $g$: for
+    $\theta \ge 0$ the potential never lowers the threshold.</li>
+    <li>$\theta_{\rm eff}$ belongs to the group, not to the network: $\kappa$ depends on $a$ and on the spread
+    $s = (h^\top\Sigma_g h)^{1/2} &gt; 0$ of the group's input, and $a$ is itself fixed by
+    (<a href="#hebb/hebb-nonlinear-eq-group">10</a>). For the two-slope potential $w\cdot g \sim \mathcal N(0, a^2 s^2)$ and
+    $\phi_a' = 1/(a + k_{hi})$ above $a t$, $1/(a + k_{lo})$ below, so
+    <div class="eq" id="hebb-nonlinear-eq-kappa" data-num="11">$$\kappa = \frac{\bar\Phi(t/s)}{a + k_{hi}} + \frac{\Phi(t/s)}{a + k_{lo}}$$</div>
+    ($\Phi$ the standard normal distribution function, $\bar\Phi = 1 - \Phi$). With $t = 0$, $k_{hi} = 0$:
+    $\kappa a = \tfrac12\big(1 + a/(a + k_{lo})\big)$, so (for $\theta &gt; 0$) $\theta \le \theta_{\rm eff} &lt; 2\theta$, nearer $2\theta$ the
+    stiffer the potential is compared with the input conductance. Solving (<a href="#hebb/hebb-nonlinear-eq-group">10</a>)
+    and (<a href="#hebb/hebb-nonlinear-eq-kappa">11</a>) together, support by support, gives the rings of the figure: for
+    $t = 0$, $\kappa a$ does not depend on $s$, and multiplying the on-support form
+    $(\kappa a\,\Sigma_{SS} - \theta\,\mathbf 1\mathbf 1^\top - \lambda a I)\,h_S = 0$ by $2(a + k_{lo})(a + k_{hi})$ turns it
+    into a cubic matrix polynomial in $a$: every solution's $a$ is one of its eigenvalues. (We compute the isolated roots
+    numerically; the solver is not certified for multiple roots or degenerate eigenspaces, and flagged none here.)</li>
+    <li>(<a href="#hebb/hebb-nonlinear-eq-group">10</a>) asks for a positive eigenvector, not the top one, and valid
+    solutions on a non-top branch exist (with $k_{lo} = 3$ at $\theta = 0.35$, one on $\{g_1, g_2\}$ of the "pair"
+    inputs). Section 3's stability statement (a simple top eigenvalue and a strict margin certify a strict local maximum)
+    used a fixed threshold; here a change of $h$ changes $\kappa$, $a$ and $\theta_{\rm eff}$, so it does not carry over.
+    Which solutions training reaches is what the figure tests.</li>
+    <li>Isolation is the condition $\langle F_r, F_s\rangle \le \theta$ between groups, and it is no longer the bilinear
+    form $h_r^\top C h_s$ of section 3: rectified responses have non-zero means (positive when $t = 0$), so groups on independent inputs have
+    $\langle F_r, F_s\rangle = \mathbb E[F_r]\,\mathbb E[F_s] \ne 0$, where linear ones have $0$.</li>
+    <li>Copies need not be wired to each other: their lateral synapse lives only if $\mathbb E[F^2] &gt; \theta$.</li>
+  </ul>
+  <p><b>Check.</b> <span data-nl="iso-check">…</span></p>
+
+  <p><b>Beyond Gaussian inputs.</b> Stein's identity holds for every test function only for the Gaussian. For other inputs
+  $\mathbb E[g\,\phi_a(w\cdot g)] \ne \kappa\,\Sigma_g w$ in general (it can still hold for particular neurons: with
+  $t = 0$ the two-slope response is $\alpha x + \beta |x|$, so every centrally symmetric input gives the Gaussian
+  answer), and
+  (<a href="#hebb/hebb-nonlinear-eq-group">10</a>) is replaced by
+  $\lambda a\,h = \big[\mathbb E[g\,\phi_a(a\,h\cdot g)] - \theta\big]_+$, which depends on the whole law of $g$. Worked
+  example: independent, centred inputs, and copies on one input $b$ with $\mathbb E[g_b^2] = 1$ (the other drives
+  $\mathbb E[g_c F] = \mathbb E[g_c]\,\mathbb E[F] = 0$ then stay at or below $\theta \ge 0$), with $t = 0$, $k_{hi} = 0$. Then $\phi_a(a g_b) = g_b$ for $g_b \ge 0$ and
+  $a g_b/(a + k)$ below, so with $p_b := \mathbb E[g_b^2;\, g_b &gt; 0]$ the fixed point is</p>
+  <div class="eq" id="hebb-nonlinear-eq-skew" data-num="12">$$\lambda a = p_b + (1 - p_b)\,\frac{a}{a + k} - \theta .$$</div>
+  <p>If $k\lambda &gt; 1 - p_b$ the right side grows more slowly than the left, so a solution $a &gt; 0$ exists exactly when
+  $\theta &lt; p_b$. Every symmetric input has $p_b = 1/2$; a centred exponential (skewness 2) has
+  $p_b = \int_1^\infty (x - 1)^2 e^{-x}\,dx = 2/e \approx 0.736$, and its mirror image $1 - 2/e \approx 0.264$. All three
+  have variance 1, so a linear neuron cannot tell them apart (single-input fixed points exist up to $\theta = 1$ on each),
+  while for rectifying copies with $k = 3$, $\lambda = 1$ they exist on the upward-skewed input up to $\theta = 0.736$ and
+  on the downward-skewed one only up to $0.264$: the selection depends on more than second moments. <span data-nl="skew-check">…</span></p>
+</details>
