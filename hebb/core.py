@@ -14,14 +14,18 @@ class Params:
     lam: float = 1.0        # weight decay
     eta: float = 1.0        # Hebbian gain on interior-boundary synapses
     gamma: float = 1.0      # eta_II / eta_IB
-    wmin: float = 1e-3      # floor on potential synapses
+    wmin: float | None = None  # omitted: zero in rect mode; legacy 1e-3 otherwise
     dt: float = 0.05
     rule: str = 'signed'
 
+    def __post_init__(self):
+        if self.wmin is None:
+            self.wmin = 0. if self.rule == 'rect' else 1e-3
+
 
 def canonical_params():
-    """Part I: threshold the second moment before decay; project onto the numerical floor."""
-    return Params(rule='rect', wmin=1e-8, dt=0.05)
+    """Part I: rectified growth, no conductance floor."""
+    return Params(rule='rect', wmin=0., dt=0.05)
 
 
 def _check_rect(P, nonlin='linear', center=False):
@@ -42,18 +46,68 @@ def init_state(N, B, rng, p=1.0, ii_scale=0.0, ib_scale=0.2):
     return Wii, Wib, Mii, Mib
 
 
-def harmonic(Wii, Wib):
-    """H = L_II^{-1} W_IB; rows are probability vectors over boundary neurons."""
+def _grounded(Wii, Wib):
+    """Strictly positive, not tolerance-thresholded, boundary paths."""
+    keep = (Wib > 0).any(axis=1)
+    if keep.all() or not keep.any():
+        return keep
+    from scipy.sparse.csgraph import connected_components
+    _, labels = connected_components(Wii > 0, directed=False)
+    return np.isin(labels, labels[keep])
+
+
+def _star_mesh(a, b):
+    # Eliminate each node by connecting its remaining neighbours in proportion to
+    # the positive conductances. Never subtract nearly equal degrees (weak anchors).
+    a, b = a.copy(), b.copy()
+    for i in range(len(b)):
+        edge = a[i+1:, i].copy()
+        d = a[i, i+1:].sum() + b[i].sum()
+        if not d > 0:
+            raise FloatingPointError('positive path underflowed during harmonic elimination')
+        a[i, i+1:] /= d; b[i] /= d
+        a[i+1:, i+1:] += edge[:, None] * a[i, i+1:]
+        np.fill_diagonal(a[i+1:, i+1:], 0.)
+        b[i+1:] += edge[:, None] * b[i]
+    for i in reversed(range(len(b)-1)):
+        b[i] += a[i, i+1:] @ b[i+1:]
+    return b
+
+
+def _harmonic_zero(a, b, previous_H=None):
+    keep = _grounded(a, b)
+    aa, bb = (a, b) if keep.all() else (a[np.ix_(keep, keep)], b[keep])
+    d = aa.sum(1) + bb.sum(1)
+    if len(d):
+        try:
+            h = np.linalg.solve(np.eye(len(d)) - aa/d[:, None], bb/d[:, None])
+            if not np.isfinite(h).all() or h.min() < -1e-12 or max(abs(h.sum(1)-1)) > 1e-12:
+                h = _star_mesh(aa, bb)
+        except np.linalg.LinAlgError:
+            h = _star_mesh(aa, bb)
+    else:
+        h = bb.copy()
+    if keep.all():
+        return h, keep
+    out = np.full(b.shape, np.nan) if previous_H is None else np.array(previous_H, float, copy=True)
+    out[keep] = h
+    return out, keep
+
+
+def harmonic(Wii, Wib, P=None, *, previous_H=None):
+    """Use the scaled solve for zero-floor rect; frozen rows require previous_H."""
+    if P is not None and P.rule == 'rect' and P.wmin == 0:
+        return _harmonic_zero(Wii, Wib, previous_H)[0]
     deg = Wii.sum(1) + Wib.sum(1)
     return np.linalg.solve(np.diag(deg) - Wii, Wib)
 
 
-def step(Wii, Wib, Mii, Mib, Sigma, P: Params):
+def step(Wii, Wib, Mii, Mib, Sigma, P: Params, *, previous_H=None):
     """One Euler step of dw = w0 - lam*w + eta_ij*Cov(u_i,u_j), clipped at wmin.
     Sigma may be the exact covariance (mean-field) or a minibatch estimate. For
     rule='rect', pass the uncentred second moment C, not the centred covariance."""
     if P.rule == 'rect':
-        fii, fib, H, Wii, Wib = drift(Wii, Wib, Mii, Mib, Sigma, P)
+        fii, fib, H, Wii, Wib = drift(Wii, Wib, Mii, Mib, Sigma, P, previous_H=previous_H)
         return (np.maximum(P.wmin, Wii + P.dt * fii) * Mii,
                 np.maximum(P.wmin, Wib + P.dt * fib) * Mib, H)
     Wii = np.maximum(Wii, P.wmin * Mii); Wib = np.maximum(Wib, P.wmin * Mib)
@@ -70,12 +124,12 @@ def step(Wii, Wib, Mii, Mib, Sigma, P: Params):
 def run(Sigma, N, P: Params, T=4000, seed=0, p=1.0, ii_scale=0.0, ib_scale=0.2, log_every=0):
     rng = np.random.default_rng(seed)
     Wii, Wib, Mii, Mib = init_state(N, Sigma.shape[0], rng, p, ii_scale, ib_scale)
-    hist = []
+    hist = []; H = None
     for t in range(T):
-        Wii, Wib, H = step(Wii, Wib, Mii, Mib, Sigma, P)
+        Wii, Wib, H = step(Wii, Wib, Mii, Mib, Sigma, P, previous_H=H)
         if log_every and t % log_every == 0:
             hist.append(H)
-    return dict(Wii=Wii, Wib=Wib, Mii=Mii, Mib=Mib, H=harmonic(Wii, Wib), hist=hist)
+    return dict(Wii=Wii, Wib=Wib, Mii=Mii, Mib=Mib, H=harmonic(Wii, Wib, P, previous_H=H), hist=hist)
 
 
 def clusters(H, tol=0.1):
@@ -199,12 +253,12 @@ def plastic_cov(H, Sigma, nonlin='linear', HS=None):
     return Cii, Cib
 
 
-def step_nl(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
+def step_nl(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear', *, previous_H=None):
     """core.step with the engine's params.nonlin ('linear' is exactly core.step)."""
     if P.rule == 'rect':
         _check_rect(P, nonlin)
     if nonlin == 'linear':
-        return step(Wii, Wib, Mii, Mib, Sigma, P)
+        return step(Wii, Wib, Mii, Mib, Sigma, P, previous_H=previous_H)
     Wii = np.maximum(Wii, P.wmin * Mii); Wib = np.maximum(Wib, P.wmin * Mib)
     H = harmonic(Wii, Wib)
     Cii, Cib = plastic_cov(H, Sigma, nonlin)
@@ -216,13 +270,21 @@ def step_nl(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
     return Wii, Wib, H
 
 
-def drift(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
+def drift(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear', *, previous_H=None):
     """dw/dt at the floor-clipped weights: (f_ii, f_ib, H, Wii_clipped, Wib_clipped)."""
     Wii = np.maximum(Wii, P.wmin * Mii); Wib = np.maximum(Wib, P.wmin * Mib)
-    H = harmonic(Wii, Wib)
+    keep = None
+    if P.rule == 'rect' and P.wmin == 0:
+        H, keep = _harmonic_zero(Wii, Wib, previous_H)
+    else:
+        H = harmonic(Wii, Wib)
     Cii, Cib = plastic_cov(H, Sigma, nonlin)
     if P.rule == 'rect':
         _check_rect(P, nonlin)
+        if keep is not None and not keep.all():
+            # No plasticity signal from ungrounded components; surviving internal weights decay.
+            Cii[~keep, :] = Cii[:, ~keep] = P.theta
+            Cib[~keep, :] = P.theta
         fii = (np.maximum(Cii - P.theta, 0) - P.lam * Wii) * Mii
         fib = (np.maximum(Cib - P.theta, 0) - P.lam * Wib) * Mib
         return fii, fib, H, Wii, Wib
@@ -243,10 +305,12 @@ def stationarity(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
     return dict(r=max(r_ii, r_ib), r_ii=r_ii, r_ib=r_ib)
 
 
-def classify_synapses(Wii, Wib, Mii, Mib, P, r, tol=1e-6):
+def classify_synapses(Wii, Wib, Mii, Mib, P, r, tol=1e-6, *, previous_H=None):
     """Final feasible weights, projected residual bound r. Codes are shared with JS:
-    0 absent, 1 pinned, 2 resolved live, 3 unresolved. Groups here are resolved
-    lateral connected components (including singletons), not embedding clusters."""
+    0 absent, 1 pinned (+floor), 2 resolved live, 3 unresolved (+floor), 4 dormant
+    (zero floor). Groups are resolved lateral components, including singletons.
+    At zero floor H includes lost rows; previous_H supplies the last known mixture
+    for an exactly disconnected component."""
     from scipy.sparse.csgraph import connected_components
     if not np.isfinite(r) or r < 0 or not np.isfinite(tol) or tol < 0:
         raise ValueError('expected finite nonnegative r and tol')
@@ -254,14 +318,21 @@ def classify_synapses(Wii, Wib, Mii, Mib, P, r, tol=1e-6):
     def codes(W, M):
         if np.any((M != 0) & (~np.isfinite(W) | (W < P.wmin))):
             raise ValueError('classify the projected weights, not an unprojected initial state')
+        if P.wmin == 0:
+            return np.where(M, np.where(P.lam * W > r, 2, 4), 0).astype(np.uint8)
         live = (W > P.wmin * (1 + tol)) & (P.lam * W > r)
         return np.where(M, np.where(W == P.wmin, 1, np.where(live, 2, 3)), 0).astype(np.uint8)
 
     ii, ib = codes(Wii, Mii), codes(Wib, Mib)
     _, labels = connected_components(ii == 2, directed=False)
     missing = ~np.isin(labels, np.unique(labels[(ib == 2).any(axis=1)]))
-    return dict(ii=ii, ib=ib, unresolved_neurons=np.flatnonzero(missing).tolist(),
-                unresolved_groups=[np.flatnonzero(labels == k).tolist() for k in np.unique(labels[missing])])
+    out = dict(ii=ii, ib=ib, unresolved_neurons=np.flatnonzero(missing).tolist(),
+               unresolved_groups=[np.flatnonzero(labels == k).tolist() for k in np.unique(labels[missing])])
+    if P.wmin == 0:
+        H, keep = _harmonic_zero(Wii, Wib, previous_H)
+        out.update(H=H, lost_neurons=out['unresolved_neurons'], lost_groups=out['unresolved_groups'],
+                   permanently_lost_neurons=np.flatnonzero(~keep).tolist())
+    return out
 
 
 def sample_cov(G, center=False):
@@ -272,14 +343,14 @@ def sample_cov(G, center=False):
     return G.T @ G / len(G)
 
 
-def step_samples(Wii, Wib, Mii, Mib, G, P: Params, center=False, nonlin='linear'):
+def step_samples(Wii, Wib, Mii, Mib, G, P: Params, center=False, nonlin='linear', *, previous_H=None):
     """Stochastic step with an explicit minibatch G (batch,B).  linear: Sigma replaced by
     sample_cov(G).  relu: rates relu(u − mu) from sampled voltages u = H g (mu = 0, or the
     batch mean if center), batch-mean-centred rate covariance (/(batch−1)); needs batch >= 2."""
     if P.rule == 'rect':
         _check_rect(P, nonlin, center)
     if nonlin == 'linear':
-        return step(Wii, Wib, Mii, Mib, sample_cov(G, center), P)
+        return step(Wii, Wib, Mii, Mib, sample_cov(G, center), P, previous_H=previous_H)
     G = np.asarray(G, float)
     if len(G) < 2:
         raise ValueError("relu stochastic step needs batch >= 2")

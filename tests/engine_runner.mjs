@@ -31,10 +31,11 @@ const ops = {
     const stat = E.stationarity(s, S, P);
     return { ...stateOut(s), H, Hstep, resid, stat };
   },
-  classify({ state, P, r, tol }) {
+  classify({ state, P, r, tol, moments = [] }) {
     const s = loadState(state);
+    for (const C of moments) E.step(s, flat(C), P);
     const c = E.classifySynapses(s, P, r, tol);
-    return { ...c, ii: mat(c.ii, s.N, s.N), ib: mat(c.ib, s.N, s.B), preset: E.canonicalParams() };
+    return { ...c, ...stateOut(s), H: c.H && mat(c.H, s.N, s.B), ii: mat(c.ii, s.N, s.N), ib: mat(c.ib, s.N, s.B), preset: E.canonicalParams() };
   },
   run_samples({ state, Gs, P, center }) {
     const s = loadState(state);

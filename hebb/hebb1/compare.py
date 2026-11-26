@@ -12,7 +12,7 @@ from hebb.perron2.parts import enumerate_fast
 
 OUT = Path(__file__).resolve().parents[2] / 'site/data/hebb/rule_compare.json'
 BASE = core.canonical_params()
-FLOORS = (BASE.wmin, 100 * BASE.wmin)
+FLOORS = (0., 1e-8)
 RES, MAX_TIME, CHECK_EVERY = 1e-7, 300, 10
 LIVE_TOL, COPY_TOL, CROSS_TOL, END_TOL = 1e-6, 1e-4, 1e-8, 1e-4
 GRID = {'pair': ([1, 1, 1], [.6, 0, 0]), 'tilt': ([1, 1.6, 1], [.6, 0, 0]),
@@ -34,8 +34,8 @@ def solve(state, C, P, max_time=MAX_TIME, target=RES, min_time=2.5):
 
 def assess(state, C, P, r, parts, ring_tol):
     a, b, mi, mb = state
-    H = core.harmonic(a, b)
     cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL)
+    H = cls['H'] if P.wmin == 0 else core.harmonic(a, b, P)
     keep = np.ones(len(H), bool); keep[cls['unresolved_neurons']] = False
     H = H[keep]
     labels = core.clusters_auto(H)['labels'] if len(H) else np.array([], int)
@@ -53,6 +53,8 @@ def assess(state, C, P, r, parts, ring_tol):
     cross = float(between[np.triu_indices(len(means), 1)].max()) if len(means) > 1 else None
     all_pinned = ((a <= P.wmin).all(1) & (b <= P.wmin).all(1)).sum()
     return dict(groups=groups, n_groups=len(groups), n_unresolved=len(cls['unresolved_neurons']), n_all_pinned=int(all_pinned),
+                n_lost=len(cls['lost_neurons']) if P.wmin == 0 else None,
+                n_permanently_lost=len(cls['permanently_lost_neurons']) if P.wmin == 0 else None,
                 n_empty=empty, worst_l1=worst, all_on=worst is not None and worst < ring_tol,
                 all_occupied=len(pred) > 0 and empty == 0, max_group_l1_diameter=max_diam,
                 max_between_drive=cross, copies_nonpositive=bool(keep.all() and len(groups) and
@@ -74,7 +76,7 @@ def uniform_distance(state1, state2):
 
 
 def fp_map_error(state, C, P):
-    a, b, mi, mb = state; HC = core.harmonic(a, b); m = HC @ C
+    a, b, mi, mb = state; HC = core.harmonic(a, b, P); m = HC @ C
     err = 0.
     for moment, mask in [(m @ HC.T, mi), (m, mb)]:
         D = moment[mask.astype(bool)] - P.theta
@@ -117,6 +119,46 @@ def counterexample():
                 unstable_directions=directions, perturbation_runs=trials)
 
 
+def revival_sweep():
+    """At the first dip record max_b (C h)_b-theta. This also bounds *every*
+    lateral drive at frozen h, since another neuron's H is a probability vector."""
+    N, B, cut = 60, 3, 1e-4
+    rows = []; paired = []
+    for rho, k, seed in product([0., .6], range(17), range(4)):
+        theta = k/20; C = core.cov3(corr=(rho, 0, 0)); seen = []
+        for floor in FLOORS:
+            P = replace(BASE, wmin=floor, theta=theta)
+            a, b, mi, mb = core.create_state(N, B, seed=seed)
+            high = np.full(N, np.nan); recovered = np.zeros(N, bool)
+            for n in range(1, 2001):
+                peak = np.maximum(a.max(1), b.max(1)); dip = (peak < cut) & np.isnan(high)
+                da, db, H, a, b = core.drift(a, b, mi, mb, C, P)
+                if dip.any(): high[dip] = (H[dip] @ C).max(1) - theta
+                recovered |= (~np.isnan(high)) & (peak > 10*cut)
+                r = max(abs(np.where((a == floor) & (da < 0), 0., da)).max(),
+                        abs(np.where((b == floor) & (db < 0), 0., db)).max())
+                a = np.maximum(floor, a + P.dt*da)*mi; b = np.maximum(floor, b + P.dt*db)*mb
+                if n > 2 and r < RES: break
+            r = core.stationarity(a, b, mi, mb, C, P)['r']
+            lost = core.classify_synapses(a,b,mi,mb,P,r)['unresolved_neurons']
+            neg = np.flatnonzero(recovered & (high <= 0)).tolist()
+            seen.append(set(neg))
+            rows.append(dict(rho=rho, theta=theta, seed=seed, floor=floor, steps=n, residual=r,
+                             dipped=int(np.isfinite(high).sum()), recovered=int(recovered.sum()),
+                             no_positive_frozen_drive=neg, lost=lost))
+        paired.append(len(seen[1] - seen[0]))
+    summaries = []
+    for floor in FLOORS:
+        rs = [x for x in rows if x['floor'] == floor]
+        sums = lambda name: sum(len(x[name]) if isinstance(x[name],list) else x[name] for x in rs)
+        summaries.append(dict(floor=floor, runs=len(rs), dipped=sums('dipped'), recovered=sums('recovered'),
+                              no_positive_frozen_drive=sums('no_positive_frozen_drive'),
+                              affected_runs=sum(bool(x['no_positive_frozen_drive']) for x in rs), lost=sums('lost'),
+                              converged=sum(x['residual']<RES for x in rs)))
+    return dict(dip_below=cut, revival_above=10*cut, max_steps=2000, target_drift=RES,
+                summary=summaries, floor_only_events=sum(paired), rows=rows)
+
+
 def main():
     rows, pairs, dt_checks = [], [], []
     for suite, key, theta, seed, C in cases():
@@ -147,6 +189,8 @@ def main():
             converged=sum(x['converged'] for x in runs), on=sum(x['all_on'] for x in runs),
             occupied=sum(x['all_occupied'] for x in runs), groups=sum(x['n_groups'] for x in runs),
             predicted=sum(len(x['predicted']) for x in runs), empty=sum(x['n_empty'] for x in runs),
+            lost=sum(x['n_lost'] for x in runs) if floor == 0 else None,
+            permanently_lost=sum(x['n_permanently_lost'] for x in runs) if floor == 0 else None,
             unresolved=sum(x['n_unresolved'] for x in runs), copies=sum(x['converged'] and x['copies_nonpositive'] for x in runs),
             worst_l1=max(x['worst_l1'] for x in runs if x['worst_l1'] is not None),
             pairs_different=sum(not x['same'] and x['both_converged'] for x in pairs if (x['suite'],x['floor'])==(suite,floor))))
@@ -163,7 +207,7 @@ def main():
         clustering='clusters_auto on resolved neurons only', grid_ring_l1=.05, phase_ring_l1=.1,
         copy_l1_diameter=COPY_TOL, between_drive_tol=CROSS_TOL, same_weights_linf=END_TOL),
         summary=summary, pair_summary=pair_summary, runs=rows, matched_pairs=pairs,
-        half_step_grid=dt_checks, counterexample=counterexample())
+        half_step_grid=dt_checks, counterexample=counterexample(), revival=revival_sweep())
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, allow_nan=False, separators=(',', ':')) + '\n')
     print('Wrote', OUT, 'with', len(rows), 'runs and', len(pairs), 'paired comparisons.')

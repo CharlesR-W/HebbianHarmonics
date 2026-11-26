@@ -269,8 +269,10 @@ export function defaultParams() {
 }
 
 export function canonicalParams() {
-  return { ...defaultParams(), rule: 'rect', wmin: 1e-8, dt: 0.05 };
+  return { ...defaultParams(), rule: 'rect', wmin: 0, dt: 0.05 };
 }
+
+function floorOf(P) { return P.rule === 'rect' ? (P.wmin ?? 0) : P.wmin; }
 
 function withWork(s) {
   const { N, B } = s;
@@ -312,7 +314,7 @@ export function createState({ N, B, seed = 0, p = 1, iiScale = 0, ibScale = 0.2 
 }
 
 export function cloneState(s) {
-  const c = loadState(s); c.t = s.t; c.resid = s.resid; c.H.set(s.H); return c;
+  const c = loadState(s); c.t = s.t; c.resid = s.resid; c.H.set(s.H); c._zeroFloor = s._zeroFloor; return c;
 }
 
 /** H = L_II^{-1} W_IB for arbitrary weights (no clipping).  Throws if L_II is not SPD. */
@@ -328,8 +330,49 @@ export function harmonicFrom(Wii, Wib, N, B, L = new Float64Array(N * N), H = ne
   return cholSolve(L, N, Wib, B, H);
 }
 
-/** H for the state's current weights (written into state.H and returned). */
-export function harmonic(s) { return harmonicFrom(s.Wii, s.Wib, s.N, s.B, s.L, s.H); }
+// Positive star–mesh elimination. Ratios are taken directly (not by multiplying
+// by 1/degree, which can overflow). No subtraction of a nearly equal diagonal.
+function harmonicZero(s, Wi, Wb) {
+  const { N, B, L, H } = s;
+  const keep = new Uint8Array(N), queue = [];
+  for (let i = 0; i < N; i++) for (let b = 0; b < B; b++) if (Wb[i*B+b] > 0) {
+    keep[i] = 1; queue.push(i); break;
+  }
+  for (let k = 0; queue.length < N && k < queue.length; k++) {
+    const i = queue[k];
+    for (let j = 0; j < N; j++) if (!keep[j] && Wi[i*N+j] > 0) { keep[j] = 1; queue.push(j); }
+  }
+  L.set(Wi);
+  for (let i = 0; i < N; i++) {
+    if (keep[i]) H.set(Wb.subarray(i*B, (i+1)*B), i*B);
+    else if (!H.subarray(i*B, (i+1)*B).some(x => x > 0)) H.fill(NaN, i*B, (i+1)*B);
+  }
+  for (let i = 0; i < N; i++) if (keep[i]) {
+    let d = 0;
+    for (let j = i+1; j < N; j++) d += L[i*N+j];
+    for (let b = 0; b < B; b++) d += H[i*B+b];
+    if (!(d > 0)) throw new Error('positive path underflowed during harmonic elimination');
+    for (let j = i+1; j < N; j++) L[i*N+j] /= d;
+    for (let b = 0; b < B; b++) H[i*B+b] /= d;
+    for (let j = i+1; j < N; j++) {
+      const w = L[j*N+i]; if (!w) continue;
+      for (let k = i+1; k < N; k++) if (k !== j) L[j*N+k] += w * L[i*N+k];
+      for (let b = 0; b < B; b++) H[j*B+b] += w * H[i*B+b];
+    }
+  }
+  for (let i = N-2; i >= 0; i--) if (keep[i]) for (let j = i+1; j < N; j++) {
+    const p = L[i*N+j]; if (p) for (let b = 0; b < B; b++) H[i*B+b] += p * H[j*B+b];
+  }
+  return keep;
+}
+
+/** Current H. Pass P for a new state; after step/stationarity the solve mode is remembered. */
+export function harmonic(s, P = null) {
+  if (P ? P.rule === 'rect' && floorOf(P) === 0 : s._zeroFloor) {
+    harmonicZero(s, s.Wii, s.Wib); return s.H;
+  }
+  return harmonicFrom(s.Wii, s.Wib, s.N, s.B, s.L, s.H);
+}
 
 // ── rectified-rate mode (params.nonlin = 'relu') ──
 // Kirchhoff stays linear (u = H g), plasticity sees rates r = relu(u - E[u]).  For zero-mean
@@ -380,20 +423,22 @@ export function dualReluInv(vi, vj, k) {
 // (edges at the floor with f<0 count 0).
 function kernel(s, Sigma, P, apply, rates = null) {
   const { N, B, Wii, Wib, Mii, Mib, L, H, HS } = s;
-  const wmin = P.wmin, dt = P.dt, lam = P.lam, eta = P.eta, ge = P.gamma * P.eta, w0 = -P.eta * P.theta;
+  const wmin = floorOf(P), dt = P.dt, lam = P.lam, eta = P.eta, ge = P.gamma * P.eta, w0 = -P.eta * P.theta;
   const relu = (P.nonlin || 'linear') === 'relu', rect = P.rule === 'rect';
   if (rect && (P.eta !== 1 || P.gamma !== 1 || (P.nonlin || 'linear') !== 'linear'))
     throw new Error('rect requires unit gains and linear voltages');
+  s._zeroFloor = rect && wmin === 0;
+  let keep = null;
   if (apply) {
     for (let k = 0; k < N * N; k++) { const f = wmin * Mii[k]; if (Wii[k] < f) Wii[k] = f; }
     for (let k = 0; k < N * B; k++) { const f = wmin * Mib[k]; if (Wib[k] < f) Wib[k] = f; }
-    harmonicFrom(Wii, Wib, N, B, L, H);
+    if (s._zeroFloor) keep = harmonicZero(s, Wii, Wib); else harmonicFrom(Wii, Wib, N, B, L, H);
   } else {
     // stationarity of the current weights without modifying them (floor-clipped copy semantics)
     const Wc = s._Wc || (s._Wc = new Float64Array(N * N)), Wbc = s._Wbc || (s._Wbc = new Float64Array(N * B));
     for (let k = 0; k < N * N; k++) { const f = wmin * Mii[k]; Wc[k] = Wii[k] < f ? f : Wii[k]; }
     for (let k = 0; k < N * B; k++) { const f = wmin * Mib[k]; Wbc[k] = Wib[k] < f ? f : Wib[k]; }
-    harmonicFrom(Wc, Wbc, N, B, L, H);
+    if (s._zeroFloor) keep = harmonicZero(s, Wc, Wbc); else harmonicFrom(Wc, Wbc, N, B, L, H);
   }
   const Wi = apply ? Wii : s._Wc, Wb = apply ? Wib : s._Wbc;
   let v = null, Rt = null, Rbt = null, nb = 0, den = 1;
@@ -427,6 +472,7 @@ function kernel(s, Sigma, P, apply, rates = null) {
         for (let c = 0; c < B; c++) cov += HS[hi + c] * H[hj + c];
         if (relu) cov = dualRelu(v[i], v[j], cov);
       }
+      if (keep && (!keep[i] || !keep[j])) cov = P.theta;
       const w = Wi[ri + j];
       const f = rect ? Math.max(cov - P.theta, 0) - lam * w : (w0 - lam * w) + ge * cov;
       const af = (w <= wmin && f < 0) ? 0 : Math.abs(f);
@@ -444,6 +490,7 @@ function kernel(s, Sigma, P, apply, rates = null) {
     let cov;
     if (rates) { cov = 0; const a = i * nb, c2 = b * nb; for (let r = 0; r < nb; r++) cov += Rt[a + r] * Rbt[c2 + r]; cov /= den; }
     else cov = relu ? dualRelu(v[i], Sigma[b * B + b], HS[k]) : HS[k];
+    if (keep && !keep[i]) cov = P.theta;
     const w = Wb[k];
     const f = rect ? Math.max(cov - P.theta, 0) - lam * w : (w0 - lam * w) + eta * cov;
     const af = (w <= wmin && f < 0) ? 0 : Math.abs(f);
@@ -505,17 +552,19 @@ export function advance(s, Sigma, P, nSteps) {
  *  Returns {r, rII, rIB}, in weight-per-time units; r/eta is in covariance units. */
 export function stationarity(s, Sigma, P) { return kernel(s, Sigma, P, false); }
 
-/** Final feasible weights: 0 absent, 1 pinned, 2 resolved live, 3 unresolved.
- *  Unresolved groups are components of the resolved lateral graph with no resolved input. */
+/** Final feasible weights: 0 absent, 1 pinned (+floor), 2 resolved live, 3 unresolved
+ *  (+floor), 4 dormant (zero floor). At zero floor returns current H, lost groups
+ *  and neurons (no resolved path), and permanently lost neurons (no positive path). */
 export function classifySynapses(s, P, r, tol = 1e-6) {
   if (!Number.isFinite(r) || r < 0 || !Number.isFinite(tol) || tol < 0)
     throw new Error('expected finite nonnegative r and tol');
-  const { N, B } = s;
+  const { N, B } = s, wmin = floorOf(P);
   function codes(W, M) {
     return Uint8Array.from(W, (w, k) => {
       if (!M[k]) return 0;
-      if (!Number.isFinite(w) || w < P.wmin) throw new Error('classify projected weights');
-      return w === P.wmin ? 1 : w > P.wmin * (1 + tol) && P.lam * w > r ? 2 : 3;
+      if (!Number.isFinite(w) || w < wmin) throw new Error('classify projected weights');
+      if (wmin === 0) return P.lam * w > r ? 2 : 4;
+      return w === wmin ? 1 : w > wmin * (1 + tol) && P.lam * w > r ? 2 : 3;
     });
   }
   const ii = codes(s.Wii, s.Mii), ib = codes(s.Wib, s.Mib);
@@ -532,7 +581,13 @@ export function classifySynapses(s, P, r, tol = 1e-6) {
     }
     if (!grounded) unresolvedGroups.push(group.sort((a, b) => a - b));
   }
-  return { ii, ib, unresolvedGroups, unresolvedNeurons: unresolvedGroups.flat().sort((a, b) => a - b) };
+  const out = { ii, ib, unresolvedGroups, unresolvedNeurons: unresolvedGroups.flat().sort((a, b) => a - b) };
+  if (wmin === 0) {
+    const keep = harmonicZero(s, s.Wii, s.Wib);
+    Object.assign(out, { H: s.H.slice(), lostGroups: unresolvedGroups, lostNeurons: out.unresolvedNeurons,
+      permanentlyLostNeurons: Array.from(keep.keys()).filter(i => !keep[i]) });
+  }
+  return out;
 }
 
 /** Second-moment estimate of a batch G (batch×B) into out (B×B).

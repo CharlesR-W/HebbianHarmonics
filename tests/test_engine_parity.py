@@ -120,12 +120,13 @@ def test_stochastic_parity():
         assert rel(j["Wii"], a) < 1e-9 and rel(j["Wib"], b) < 1e-9
 
 
-def test_rect_rule_mean_field_and_sampled():
+@pytest.mark.parametrize('floor', [0., .02])
+def test_rect_rule_mean_field_and_sampled(floor):
     # A nonzero mean makes centring a different model. Include positive, negative and
     # below-threshold products, active decay, pins, and structurally absent edges.
     state = core.create_state(10, 3, seed=11, p=.8, ii_scale=.1)
     a, b, mi, mb = state
-    P = core.canonical_params(); P.wmin = .02; P.theta = .45; P.lam = 1.5
+    P = core.canonical_params(); P.wmin = floor; P.theta = .45; P.lam = 1.5
     G = np.random.default_rng(16).normal(size=(12, 3)) + [1., -.6, .2]
     C = G.T @ G / len(G)
     a = np.maximum(a, P.wmin) * mi; b = np.maximum(b, P.wmin) * mb
@@ -166,6 +167,48 @@ def test_rect_resolved_boundary_paths():
         np.testing.assert_array_equal(j[k], c[k])
     assert j['unresolvedNeurons'] == c['unresolved_neurons'] == [2, 3, 4]
     assert j['unresolvedGroups'] == c['unresolved_groups'] == [[2, 3], [4]]
+
+
+def test_zero_floor_scale_and_lost_paths():
+    P = core.canonical_params(); assert P.wmin == core.Params(rule='rect').wmin == 0
+    assert core.Params().wmin == 1e-3
+    t = 1e-100
+    # Chain g0 --1-- 0 --t-- 1 --2t-- 2 --t-- g1. The voltage with
+    # right input 1 is the cumulative fraction of the four series resistances.
+    a = np.array([[0,t,0],[t,0,2*t],[0,2*t,0]])
+    b = np.array([[1.,0],[0,0],[0,t]])
+    state = a, b, (a > 0).astype(float), np.ones_like(b)
+    right = np.array([t, 1+t, 1.5+t]) / (2.5+t)
+    target = np.stack((1-right, right), axis=1)
+    for i in [np.arange(3), np.array([2,1,0])]:
+        st = (a[np.ix_(i,i)], b[i], state[2][np.ix_(i,i)], state[3][i]); r = 2*t
+        c = core.classify_synapses(*st, P, r); j = js('classify', state=state_dict(*st), P=vars(P), r=r)
+        for H in (c['H'],j['H']):
+            np.testing.assert_allclose(H,target[i],atol=0,rtol=1e-13)
+        np.testing.assert_array_equal(j['ii'],c['ii']); np.testing.assert_array_equal(j['ib'],c['ib'])
+        assert j['lostNeurons'] == c['lost_neurons'] == np.flatnonzero(i!=0).tolist()
+        assert j['permanentlyLostNeurons'] == c['permanently_lost_neurons'] == []
+        assert set(c['ib'].ravel()) == {2,4} and set(c['ii'].ravel()) == {0,4}
+    # Positive but extremely weak grounding compared with the internal conductance.
+    a=np.array([[0.,1.],[1.,0.]]); b=np.eye(2)*t
+    st=(a,b,1-np.eye(2),np.ones_like(b)); want=np.full((2,2),.5)
+    np.testing.assert_allclose(core.harmonic(a,b,P),want,rtol=1e-14)
+    np.testing.assert_allclose(js('classify',state=state_dict(*st),P=vars(P),r=t)['H'],want,rtol=1e-14)
+
+
+def test_zero_floor_underflow_freezes_last_mixture():
+    P = core.canonical_params(); P.dt = .75
+    a=np.zeros((2,2)); b=np.diag([np.nextafter(0.,1.),1.]); mi=1-np.eye(2); mb=np.ones_like(b)
+    st=a,b,mi,mb; moments=[np.zeros((2,2)),np.full((2,2),4.)]
+    j=js('classify',state=state_dict(*st),P=vars(P),r=0.,moments=moments)
+    H=None
+    for C in moments:
+        a,b,H=core.step(a,b,mi,mb,C,P,previous_H=H)
+    c=core.classify_synapses(a,b,mi,mb,P,0.,previous_H=H)
+    assert c['permanently_lost_neurons']==j['permanentlyLostNeurons']==[0]
+    np.testing.assert_array_equal(c['H'][0], [1,0]); np.testing.assert_array_equal(j['H'][0],[1,0])
+    np.testing.assert_allclose(j['Wib'],b,rtol=1e-14); assert np.max(b[0])==np.max(a)==0
+    assert np.isnan(core.classify_synapses(a,b,mi,mb,P,0.)['H'][0]).all()  # fresh snapshot: no prior mixture
 
 
 def test_sampler_covariance():
