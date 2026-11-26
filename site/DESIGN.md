@@ -6,122 +6,209 @@ the APIs they show are unchanged. The `#perron` chapter (`content/perron.html`, 
 `js/ch_perron_model.js`; the v1 live figure, formerly in `#old`) is a complete chapter that uses most components (sim layout, transport, tours, controls,
 stat tiles, legend, linked heatmap, side notes, callouts, a disclosure) and is the nearest working example.
 
-## 0. Current site structure (2026-11-20)
+## 0. Current site structure (2026-11-26)
 
-- **Model.** The site now focuses on linear neurons. The distance-rule chapters still use the pure ES module
-  `js/onsite_engine.js` (reference `hebb/onsite.py`; parity tests `tests/onsite_*`) and precomputed sweeps from
-  `data/sweeps2/*.json`; see `SPEC.md` §1 for notation.
-- **Top tabs**, in order: `talk` (The talk), `basics` (The basics), `perron` (Perron clusters),
-  `readout` (Reading the weights), `experiments` (Experiments). The empty hash shows `talk`, with the masthead.
-- **Experiment sub-pages:** `fusion` (Fusion), `many` (Many inputs), `allocation` (Who gets the neurons?),
-  `old` (More on the covariance rule), `spont` (Spontaneous activity). They have their own routes and sections, but highlight Experiments in the
-  top bar and link back to the landing page. Routes and parent relationships are in `js/ui.js` (`tabsMeta`);
-  headers and the top navigation are in `index.html`.
-- **Old addresses.** `#primer…` and `#idea…` redirect to `#talk…` and `#basics…`, including renamed anchors.
-  The retired `#nonlinear`, `#diversity` and `#method` addresses go to `#experiments`. `anchorMoves` in
-  `js/main.js` handles anchors that moved, e.g. `#old/old-sim?tour=…` → `#perron/perron-sim?tour=…`;
-  `#old?k=v` still goes to `#perron?k=v`.
-- **v1 survives in `#perron` (and the text of `#old`).** `js/engine.js` (with `ENGINE.md`, `hebb/core.py` and
-  `tests/test_engine_parity.py`) is kept for the covariance-rule live figure; no other chapter should import it.
-  **All data are synthetic** (MNIST was dropped). The other v1 chapters, their data and the v1
-  experiment code were removed (git history keeps them); the v1 write-ups are in `docs/v1/`.
-- **Placeholders.** Each new chapter starts as `content/<tab>.html` (the chapter's question and an
-  "In preparation" note) and an empty `js/ch_<tab>.js`. Each author owns one disjoint pair of files, plus
-  optional helper modules named `js/ch_<tab>_*.js` imported by `ch_<tab>.js` (as `ch_old_model.js`).
-- **Ids are page-global.** Every chapter is loaded into the same document, so prefix element ids with the tab
-  (`id="fusion-bistable"`, `id="readout-eq-rank"`); `#old` uses `old-`, `#perron` `perron-`, `#talk` `talk-`.
+- **Three parts, one per essay part.** The top bar has exactly three tabs: `hebb` "I. Hebbian learning" (the home
+  page: the empty hash shows it, with the masthead), `tiling` "II. Manifold tiling" and `layer` "III. One layer".
+  Part I is one scrolling page assembled from six sections (§2a). Parts II and III are stubs (§2b).
+- **Part I model.** Every figure on Part I uses the essay's rule `dw_ij/dt = [E_g(u_i u_j) − θ]_+ − λ w_ij` on every
+  synapse, lateral and input, with `η = γ = 1` and zero-mean synthetic inputs. New Part I data go under
+  `data/hebb/` and never overwrite the older pages' JSON.
+- **Older pages.** `experiments` (the "Older experiments" index, linked from the footer), `talk`, `basics`,
+  `perron`, `readout-old` (the distance-rule "Reading the weights" viewer, files still `content/readout.html` and
+  `js/ch_readout.js`), `fusion`, `many`, `allocation`, `old`, `spont`. They are not in the top bar, select no tab
+  and show a "← Older experiments" link. They are earlier working pages, some with a different learning rule
+  (the distance rule, or the floored covariance rule of `js/engine.js`); they stay unchanged, with their data,
+  until the author decides what to keep. Part I must not import their page modules (`js/ch_<old>*.js`).
+- **Old addresses.** `#readout`, with or without an anchor or state, goes to `#hebb/hebb-recovery`; inside the
+  older pages, links to `#readout…` are rewritten to `#readout-old…` so those pages still reach each other.
+  `#primer…` and `#idea…` go to `#talk…` and `#basics…`; the retired `#nonlinear`, `#diversity` and `#method` go
+  to `#experiments`. `anchorMoves` in `js/main.js` handles anchors that moved, e.g. `#old/old-sim?tour=…` →
+  `#perron/perron-sim?tour=…`. Routes, labels and the file stem of each page (`src`) are in `js/ui.js`
+  (`tabsMeta`, `retiredTabs`); panels and the top bar are in `index.html`.
+- **Ids are page-global.** Every page is loaded into the same document, so prefix element ids with the tab
+  (`perron-`, `talk-`, …) and, on Part I, with the section: `hebb-<sec>-` (§2a).
 
 ## 1. Files and who owns what
 
 ```
 site/
-  index.html            shell: banner, masthead, tabs, one empty <section> per chapter       (design system)
+  index.html            shell: banner, masthead, the three tabs, one empty <section> per page, all CSS links (design system)
   css/tokens.css        ALL colours (single source of truth; JS reads it)                    (design system)
-  css/site.css          type, masthead, tabs, prose, figures, callouts, side notes, tables   (design system)
+  css/site.css          type, masthead, tabs, prose, figures, derivation dropdowns, callouts, side notes, tables (design system)
   css/ui.css            components: controls, transport, tiles, legends, charts, 3D view     (design system)
-  js/main.js            router, lazy chapter loading, maths, side notes, the ctx object       (design system)
-  js/ui.js              components + helpers (sections 7)                                    (design system)
+  js/main.js            router, lazy page loading, deep links, maths, side notes, the ctx object (design system)
+  js/ui.js              components + helpers (section 7), tab metadata                       (design system)
   js/charts.js          heatmap, filmstrip, lineChart, scatter, barChart, barMultiples, imageGrid (section 8)
   js/view3d.js          3D point/line viewer + simplex helpers (section 9)
   js/netview.js         neuron-space network diagram, seeded random layout (section 9b)
   js/filmplayer.js      player for the precomputed films in data/big/ (section 9c)
   js/palette.js         colour grammar for JS (reads css/tokens.css) (section 6)
-  js/onsite_engine.js   the v2 simulation engine (separate owner; see SPEC.md §5)
-  js/engine.js          the v1 engine, used only by the covariance-rule figure in #perron (see ENGINE.md)
+  js/engine.js          the covariance-rule engine (see ENGINE.md); js/onsite_engine.js the distance-rule engine
   vendor/               KaTeX 0.16 and fonts (Source Serif 4, Inter, JetBrains Mono); nothing from a CDN
-  content/<tab>.html    chapter prose fragment                                               (chapter author)
-  js/ch_<tab>.js        chapter module                                                       (chapter author)
-  data/sweeps2/         precomputed v2 sweeps (hebb/sweeps2/*.py)                            (data owner)
-  data/big/             precomputed big-N films (hebb/big/*.py; format in data/big/README.md) (data owner)
-  content/talk*.html, js/ch_talk.js, js/talk_[abc].js, css/talk.css   The talk slides
+
+  content/hebb.html, js/ch_hebb.js                 Part I shell: contents list, section roots, lazy loading (design system)
+  content/hebb_<sec>.html, js/hebb_<sec>.js,
+  css/hebb_<sec>.css, data/hebb/<sec>/             one Part I section                          (that section's author)
+  content/tiling.html, js/ch_tiling.js, css/tiling.css, data/tiling/      Part II                (Part II author)
+  content/layer.html, js/ch_layer.js, css/layer.css, data/layer/          Part III               (Part III author)
+  content/<old>.html, js/ch_<old>*.js, css/<old>.css, data/sweeps2/, data/big/   older pages     (frozen)
 ```
 
-A chapter author edits only `content/<tab>.html`, `js/ch_<tab>.js` and their own data files. If you need a new
-component or a style change, ask for it to be added here rather than writing one-off CSS; small chapter-local
-layout (a grid inside one figure) is fine as inline `style` or a `<style>`-free class built from existing ones.
-
-The five top tabs and four experiment sub-pages are listed in section 0.
-Chapter titles and kickers (e.g. “Experiments · fusion”) are in `index.html`; do not repeat them in the fragment.
+An author edits only the files listed for their section or part, plus helper modules named after them
+(`js/hebb_<sec>_*.js`, `js/ch_tiling_*.js`). Shared modules (`ui.js`, `charts.js`, `engine.js`, `site.css`,
+`main.js`, `index.html`) are changed only by the orchestrator: if you need a new component or a shared style, ask
+for it. Put layout local to your figures in your own CSS file, with every selector scoped to your root
+(`#hebb-clusters …`, `#tab-tiling …`). Page titles and kickers are in `index.html`; do not repeat them in a fragment.
 
 ### Running it
 
 ```bash
-python3 -m http.server 8765 --bind 127.0.0.1 -d site      # then http://127.0.0.1:8765/#fusion
+python3 -m http.server 8765 --bind 127.0.0.1 -d site      # then http://127.0.0.1:8765/#hebb
 ```
 No build step. Everything is fetched with relative URLs, so it must be served over HTTP (not `file://`).
 `http.server` sends no cache headers: after editing JS, reload with the cache disabled or add `?v=<n>` before the
-`#` (e.g. `http://127.0.0.1:8765/?v=2#fusion`). Zero console errors is a requirement; check with
+`#` (e.g. `http://127.0.0.1:8765/?v=2#hebb`). Zero console errors is a requirement; check with
 `playwright-cli console` (see the screenshot recipe in section 11).
 
-## 2. How a chapter loads
+## 2. How a page loads
 
-When a tab is first shown, `main.js` fetches `content/<tab>.html` into the tab's `<article class="prose">`, renders
-maths, numbers side notes and adds heading anchors, then does `import("./ch_<tab>.js")` and awaits
+When a tab is first shown, `main.js` fetches `content/<src>.html` into the tab's `<article class="prose">`, renders
+maths, numbers side notes and adds heading anchors, then does `import("./ch_<src>.js")` and awaits
 `init(panel, ctx)`. After `init` resolves it decorates the article again (so headings, maths and side notes that
-your module added are handled too). Chapters load lazily, once; switching tabs does not re-run `init`.
+your module added are handled too). Pages load lazily, once; switching tabs does not re-run `init`. (`src` is the
+tab id except for `readout-old`, whose files are still `readout`.)
 
 **Fragments** are plain HTML: no `<html>`, `<head>`, `<body>` or `<script>`. Mark the places your module fills with
-`data-slot="name"` and get them with `ctx.slot("name")`. Reference data with relative URLs (`data/sweeps2/resolution.json`).
+`data-slot="name"` and get them with `ctx.slot("name")`. Reference data with relative URLs (`data/hebb/clusters/grid.json`).
 
-**Chapter module** contract:
+**Page module** contract:
 
 ```js
-// js/ch_many.js
+// js/ch_tiling.js
 import * as ui from "./ui.js";
 import { heatmap, lineChart } from "./charts.js";
-import { view3d } from "./view3d.js";
 import { P, catColor } from "./palette.js";
-import * as engine from "./engine.js";
 
 export async function init(panel, ctx) {
   const theta = ctx.param("theta", 0.3);             // typed read from the URL with a default
-  const hm = heatmap(ctx.slot("cov"), { map: "div", range: [-1, 1], zlabel: "$h_i^\\top\\Sigma_g h_j$" });
+  const hm = heatmap(ctx.slot("cov"), { map: "div", range: [-1, 1], zlabel: "$h_i^\\top C h_j$" });
   ...
   ctx.onParams(p => applyState(p));                   // a deep link to this tab was followed while it is open
   ctx.onHide(() => view.setAutoRotate(false));        // tab hidden or browser tab hidden
 }
 ```
 
-`ctx` (one per chapter):
+`ctx` (one per page):
 
 | member | meaning |
 |---|---|
 | `ctx.tab`, `ctx.panel`, `ctx.article` | tab id; its `<section>`; the `<article class="prose">` holding the fragment |
 | `ctx.slot(name)` | `panel.querySelector('[data-slot="name"]')` |
-| `ctx.params` | a fresh `URLSearchParams` of this chapter's URL state (`#many?b=24&theta=0.3` gives `b`, `theta`) |
+| `ctx.params` | a fresh `URLSearchParams` of this page's URL state (`#tiling?b=24&theta=0.3` gives `b`, `theta`) |
 | `ctx.param(name, fallback)` | typed read: number if `fallback` is a number, boolean (`1`/`true`) if boolean, else string |
-| `ctx.setParams(obj, {push=false})` | merge into the URL; `null`/`undefined` deletes a key; numbers written to 4 significant digits, booleans as `1`/`0`. Uses `history.replaceState` (no history entry, no `hashchange`) unless `push: true` |
+| `ctx.setParams(obj, {push=false})` | merge into the URL; `null`/`undefined` deletes a key; numbers written to 4 significant digits, booleans as `1`/`0`. Uses `history.replaceState` (no history entry, no `hashchange`, no scroll); an anchor in the URL is kept |
 | `ctx.onParams(fn)` | `fn(URLSearchParams)` when the URL state changes from outside while this tab is shown (a deep link clicked, back/forward). Make it idempotent |
 | `ctx.onShow(fn)` / `ctx.onHide(fn)` | tab (or browser tab) shown / hidden. `onShow` also fires immediately if the tab is already showing |
+| `ctx.onAnchor(async fn(id))` | runs before the router looks up `#<tab>/<id>`; build whatever holds that id (Part I uses it to initialise the section first) |
+| `ctx.decorate(el?)` | re-run heading anchors, side notes and maths on content added after `init` |
 | `ctx.visible` | boolean |
 | `ctx.renderMath(el)` | render `$…$` / `$$…$$` inside `el` (same as `ui.renderMath`) |
 
 **URL state.** Write every reader-facing setting with `ctx.setParams` so any view can be shared as a link. Keep
-keys short and lower-case (`theta`, `wmin`, `gamma`, `p`, `n`, `b`, `seed`, `preset`, `tour`). Read them once in
-`init` (with defaults) and in `onParams`. When the reader returns to a chapter through its bare tab link, the
-shell restores the chapter's last URL state for you. Hash grammar handled by the shell:
-`#tab`, `#tab/anchor-id` (scroll to an element inside that chapter), `#tab?k=v&…` (state), `#anchor-id` (finds a
-loaded chapter holding it). A link to the hash you are already on still re-applies its state.
+keys short and lower-case (`theta`, `lambda`, `n`, `b`, `seed`, `preset`, `tour`). Read them once in `init` (with
+defaults) and in `onParams`. When the reader returns to a page through its bare tab link, the shell restores the
+page's last URL state for you. Hash grammar handled by the shell: `#tab`, `#tab/anchor-id`, `#tab/anchor-id?k=v`,
+`#tab?k=v&…`, and a bare `#anchor-id` (resolved through its `tab-` prefix, or a loaded page holding it). A link to
+the hash you are already on still re-applies its state and scrolls to its anchor again.
+
+**Deep links.** `#tab/<id>` waits for the page (and its `onAnchor` hooks), opens the `<details>` the id names and
+every closed `<details>` around it, then scrolls the element under the top bar and holds it there for up to 3 s
+while content above it settles (lazy sections, fonts, maths), until the reader scrolls.
+
+### 2a. Part I sections (`#hebb`)
+
+`js/ch_hebb.js` builds Part I from six sections, in this order (headings are working titles; reword them freely):
+
+| `<sec>` | working title |
+|---|---|
+| `model` | The model and the harmonic embedding |
+| `rule` | Hebb's rule in the embedding |
+| `clusters` | Clusters are top eigenvectors of principal submatrices |
+| `recovery` | Reading the input statistics out of the weights |
+| `spont` | Spontaneous activity |
+| `nonlinear` | Nonlinear neurons from an on-site potential |
+
+A section is yours alone: `content/hebb_<sec>.html`, `js/hebb_<sec>.js`, `css/hebb_<sec>.css` (already linked from
+`index.html`; scope every rule under `#hebb-<sec>`), data under `data/hebb/<sec>/`, helpers `js/hebb_<sec>_*.js`.
+The section root `<section class="hebb-sec" id="hebb-<sec>">` is in `content/hebb.html`; your fragment fills it and
+**starts with its `<h2>`** (no id needed: the heading's `#` links to `#hebb/hebb-<sec>`, and the contents list at
+the top of Part I copies the heading's text).
+
+Loading: all six fragments are fetched (and their maths rendered) when Part I first opens, so every anchor exists
+and the page has nearly its full height. Your `init(root, ctx)` runs only when the section comes within about one
+viewport of the screen, or at once when a deep link targets anything inside it. So: **put a static first frame in
+the fragment** (or give each slot a `min-height` in your CSS) so the page does not jump when `init` fills it, and
+create the heavy parts (simulations, big fetches) in `init`. A failure in your fragment or your `init` shows an
+inline error in your section only (and logs it).
+
+`js/hebb_<sec>.js`:
+
+```js
+// js/hebb_clusters.js
+import * as ui from "./ui.js";
+export async function init(root, ctx) {               // root: your <section>; ctx: your section's ctx
+  const theta = ctx.param("theta", 0.2);              // reads #hebb?clusters.theta=…
+  const s = ui.slider({ label: "$\\theta$", min: 0, max: 1, value: theta, parent: ctx.slot("theta"),
+    onChange: v => ctx.setParams({ theta: v }) });    // writes clusters.theta; anchor and scroll untouched
+  ctx.onParams(p => s.set(+(p.get("theta") ?? 0.2)));
+}
+```
+
+The section `ctx` has the page `ctx`'s members, namespaced:
+
+| member | meaning |
+|---|---|
+| `ctx.sec`, `ctx.root` | the section id (`"clusters"`) and its `<section>` element; also `tab`, `panel`, `article` |
+| `ctx.param`, `ctx.params`, `ctx.setParams`, `ctx.onParams` | as in §2, but keys are stored in the URL as `<sec>.<key>` (`#hebb?clusters.theta=0.2&spont.t=3`); you read and write them without the prefix, so sections never collide |
+| `ctx.slot(name)` | the `[data-slot]` inside your section, by full name (`"hebb-clusters-phase"`) or short name (`"phase"`) |
+| `ctx.id(name)`, `ctx.prefix` | `"hebb-clusters-" + name`; the prefix |
+| `ctx.onShow`, `ctx.onHide`, `ctx.visible`, `ctx.renderMath` | as in §2 (per page, not per section: use `ui.animate` / `ui.transport`, which pause off screen) |
+
+**Naming convention:** every element id and `data-slot` name in a section starts with `hebb-<sec>-`
+(`id="hebb-clusters-fig-phase"`, `data-slot="hebb-clusters-phase"`, `id="hebb-clusters-deriv-stability"`). Ids that
+your `init` creates are still deep-linkable: the shell maps the `hebb-<sec>-` prefix to your section and runs its
+`init` before looking the id up.
+
+**Derivation dropdown** (`details.deriv`): the "show the maths" box, shared by all sections. It is a framed box at
+prose width, visibly different from the small grey figure "Details". Its maths is rendered whether it is open or
+closed. A link to its id, or to any id inside it (`#hebb/hebb-clusters-deriv-stability`,
+`#hebb/hebb-clusters-eq-top`), opens it and scrolls to it, also on a cold load. Copy this:
+
+```html
+<details class="deriv" id="hebb-clusters-deriv-stability">
+  <summary>Why the part must be the top eigenvector</summary>
+  <p>Short paragraphs, with displayed maths where it is the point:</p>
+  <div class="eq" id="hebb-clusters-eq-top">$$A_{SS}\,h_S = c\,h_S, \qquad h_S > 0 .$$</div>
+  <p>…</p>
+</details>
+```
+
+The summary is a short noun phrase or question (the box adds "Show the maths" in front of it). Cite a derivation
+from the text as `<a href="#hebb/hebb-clusters-deriv-stability">the derivation</a>`. `content/hebb_model.html` has
+a working example. On the older pages, `details.more` remains the disclosure for maths.
+
+### 2b. Parts II and III (`#tiling`, `#layer`)
+
+Each is one page with the ordinary page contract of §2. The Part II author owns `content/tiling.html`,
+`js/ch_tiling.js` (+ `js/ch_tiling_*.js`), `css/tiling.css` (linked from `index.html`, scope rules under
+`#tab-tiling`) and `data/tiling/`; the Part III author the same files named `layer`. Both are stubs now: an
+"In preparation" line saying what the part will show. The page heading ("Part II" / "Manifold tiling") is in
+`index.html`; ask the orchestrator to change it. Reuse rather than rewrite: `ui.js` controls, figure frames and
+tooltips, `charts.js` (heatmaps, filmstrips, line charts), `netview.js` and `view3d.js` for networks and point
+clouds, `palette.js` colours, the `details.deriv` dropdown of §2a for derivations, and the notation of Part I
+($u, g, h, H, w, \theta, \lambda, C = \Sigma_g + \mu\mu^\top, A = C - \theta \mathbf 1 \mathbf 1^\top$). Prefix ids
+with `tiling-` / `layer-`; URL keys need no prefix (one page each).
 
 ## 3. Page writing and figures
 

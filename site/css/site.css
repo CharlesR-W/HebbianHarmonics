@@ -61,7 +61,7 @@ code, kbd { font-family: var(--mono); font-size: .86em; background: var(--wash);
 .masthead .byline { margin: 0; color: var(--mute); font-size: 13.5px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .masthead .byline span:first-child { color: var(--fg); font-weight: 550; }
 .masthead .byline .dot { color: var(--mute-2); }
-body:not([data-tab="talk"]) .masthead { display: none; }
+body:not([data-tab="hebb"]) .masthead { display: none; }
 
 .page-head { max-width: var(--prose-w); margin: 0 auto; padding: 38px 24px 0; }
 .page-head h1 { font: 600 34px/1.2 var(--serif); margin: 0; letter-spacing: -.01em; text-wrap: balance; }
@@ -72,10 +72,10 @@ body:not([data-tab="talk"]) .masthead { display: none; }
   backdrop-filter: saturate(1.4) blur(8px); -webkit-backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--line); }
 .tabs-inner { max-width: 1480px; margin: 0 auto; height: var(--tabs-h); display: flex; align-items: center; gap: 18px; padding: 0 24px; }
 .tabs-home { font: 600 15px/1.2 var(--serif); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
-body[data-tab="talk"] .tabs-home { display: none; }
+body[data-tab="hebb"] .tabs-home { display: none; }
 .tablist { display: flex; gap: 2px; margin-left: auto; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tablist::-webkit-scrollbar { display: none; }
-body[data-tab="talk"] .tablist { margin: 0 auto; }
+body[data-tab="hebb"] .tablist { margin: 0 auto; }
 .tablist a { position: relative; padding: 13px 11px; font-weight: 520; color: var(--mute); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .tablist a:hover { color: var(--fg); }
 .tablist a[aria-selected="true"] { color: var(--fg); }
@@ -245,3 +245,59 @@ table.data .num { text-align: right; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @media print { .tabs, .banner { position: static; } .tab-panel[hidden] { display: block !important; } }
+
+/* ---------- three-part layout (2026-11-26) ---------- */
+/* compact masthead: Part I's first figure should be close to the top */
+.masthead { padding: 26px 0 8px; }
+.masthead .subtitle { margin-bottom: 10px; }
+.foot a { color: var(--ink-2); font-weight: 550; }
+/* the Part I tab keeps its three-input mark but looks like the other tabs when not selected */
+.tablist a.tab-mark[aria-selected="false"] { color: var(--mute); font-weight: 520; }
+.tablist a.tab-mark[aria-selected="false"]:hover { color: var(--fg); }
+
+/* Part I: contents list and section roots (js/ch_hebb.js) */
+.hebb-toc { font: 14px/1.5 var(--sans); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  padding: 12px 18px 12px; margin: 6px 0 1.6em; }
+.hebb-toc-title { font: 650 11px/1.4 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 0 0 6px; }
+.hebb-toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 28px; }
+.hebb-toc li { margin: .15em 0; break-inside: avoid; }
+.hebb-toc li::marker { color: var(--mute); font-variant-numeric: tabular-nums; }
+.hebb-toc a { text-decoration: none; color: var(--ink-2); }
+.hebb-toc a:hover { color: var(--accent); }
+.hebb-sec + .hebb-sec { border-top: 1px solid var(--line-2); margin-top: 2.6em; }
+.prose .hebb-sec > h2:first-child { margin-top: 1.1em; }
+.prose .hebb-sec:first-of-type > h2:first-child { margin-top: .4em; }
+.hebb-sec-error { margin: 1em 0; }
+
+/* Part stubs (#tiling, #layer) */
+.stub-tag { display: inline-block; font: 650 10.5px/1.6 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--mute);
+  border: 1px dashed var(--mute-2); padding: 0 7px; border-radius: 4px; vertical-align: 2px; margin-right: 6px; }
+
+/* Derivation dropdown: <details class="deriv" id="…"><summary>…</summary>…</details>. A framed "show the maths"
+   box at prose width, unlike the small grey figure "Details". Maths inside is rendered while closed too. */
+details.deriv { font: 16px/1.6 var(--serif); border: 1px solid var(--line); border-left: 3px solid var(--fg); border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface); margin: 1.6em 0; }
+details.deriv > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; padding: 10px 16px;
+  font: 600 14.5px/1.4 var(--sans); color: var(--fg); background: var(--wash); border-radius: 0 var(--radius) var(--radius) 0; }
+details.deriv > summary::-webkit-details-marker { display: none; }
+details.deriv > summary::before { content: "Show the maths"; flex: none; font: 650 10.5px/1.7 var(--sans); letter-spacing: .07em; text-transform: uppercase;
+  color: var(--bg); background: var(--fg); padding: 0 7px; border-radius: 4px; }
+details.deriv[open] > summary::before { content: "Hide the maths"; }
+details.deriv > summary::after { content: "+"; margin-left: auto; flex: none; font: 400 18px/1 var(--sans); color: var(--mute); }
+details.deriv[open] > summary::after { content: "\2212"; }
+details.deriv[open] > summary { border-bottom: 1px solid var(--line); border-radius: 0 var(--radius) 0 0; }
+details.deriv > summary:hover { background: color-mix(in srgb, var(--fg) 7%, var(--wash)); }
+details.deriv > :not(summary) { margin: .8em 16px; }
+details.deriv > :last-child { margin-bottom: 1em; }
+details.deriv .katex-display { margin: .8em 0; }
+details.deriv:target, details.deriv :target { animation: deriv-flash 1.6s ease-out; }
+@keyframes deriv-flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
+
+@media (max-width: 760px) {
+  .masthead { padding: 18px 0 4px; }
+  .hebb-toc ol { columns: 1; }
+  .hebb-toc { padding: 10px 14px; }
+  details.deriv { font-size: 15.5px; }
+  details.deriv > summary { padding: 9px 12px; flex-wrap: wrap; row-gap: 4px; }
+  details.deriv > :not(summary) { margin-left: 12px; margin-right: 12px; }
+}

@@ -3,16 +3,21 @@
 An interactive explorer of Hebbian learning on a resistor network (the author's note is in
 `docs/note.md`). Published as `HebbianHarmonics/explorer`.
 
-The current redesign focuses on linear neurons. All data are synthetic. See `docs/PLAN_redesign.md`.
+The site supplies the figures, widgets and derivations for a three-part essay on Hebbian learning. All data
+are synthetic. Rules for every page: `docs/PLAN_redesign.md`.
 
-Top tabs, in order: `#talk` (The talk, home), `#basics` (The basics), `#perron` (Perron clusters),
-`#readout` (Reading the weights), and `#experiments` (Experiments). The Experiments landing page links to
-`#fusion` (Fusion), `#many` (Many inputs), `#allocation` (Who gets the neurons?), `#old` (More on the covariance rule), and `#spont` (Spontaneous activity).
+Top tabs: `#hebb` (I. Hebbian learning, home), `#tiling` (II. Manifold tiling, stub) and `#layer` (III. One
+layer, stub). Part I is one scrolling page assembled from six sections (`site/content/hebb_<sec>.html` +
+`site/js/hebb_<sec>.js`: model, rule, clusters, recovery, spont, nonlinear), now being built; its figures use
+only the essay's rule `dw/dt = [E(u_i u_j) - theta]_+ - lambda w`. The earlier working pages (`#talk`, `#basics`, `#perron`,
+`#readout-old`, `#fusion`, `#many`, `#allocation`, `#old`, `#spont`; some use a different learning rule) are kept
+unchanged behind the footer link "Older experiments" (`#experiments`) until the author decides what stays;
+`#readout` now leads to Part I's recovery section.
 
 Nonlinear-neuron chapters (nonlinear, diversity) and 'Choices & caveats' were removed on 2026-11-20; the last commit containing them is 40cb3ff.
 
 - Page: `site/` (static, no build step). Preview: `python3 -m http.server 8000 --bind 127.0.0.1 -d site`.
-- Spec: `SPEC.md` (v2). Design contract for chapter authors: `site/DESIGN.md`.
+- Design contract for page and section authors: `site/DESIGN.md`. Spec of the older distance-rule pages: `SPEC.md` (v2).
 - v2 model: `hebb/onsite.py` (numpy reference) and `site/js/onsite_engine.js` (browser);
   sweeps in `hebb/sweeps2/` -> `site/data/sweeps2/`; findings in `docs/findings_v2.md`.
 - Big precomputed runs (N >> B, too large for the browser): scripts in `hebb/big/` write films

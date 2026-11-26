@@ -16,6 +16,17 @@ class Params:
     gamma: float = 1.0      # eta_II / eta_IB
     wmin: float = 1e-3      # floor on potential synapses
     dt: float = 0.05
+    rule: str = 'signed'
+
+
+def canonical_params():
+    """Part I: threshold the second moment before decay; project onto the numerical floor."""
+    return Params(rule='rect', wmin=1e-8, dt=0.05)
+
+
+def _check_rect(P, nonlin='linear', center=False):
+    if P.eta != 1 or P.gamma != 1 or nonlin != 'linear' or center:
+        raise ValueError("rect requires unit gains, linear voltages and uncentred moments")
 
 
 def init_state(N, B, rng, p=1.0, ii_scale=0.0, ib_scale=0.2):
@@ -39,7 +50,12 @@ def harmonic(Wii, Wib):
 
 def step(Wii, Wib, Mii, Mib, Sigma, P: Params):
     """One Euler step of dw = w0 - lam*w + eta_ij*Cov(u_i,u_j), clipped at wmin.
-    Sigma may be the exact covariance (mean-field) or a minibatch estimate."""
+    Sigma may be the exact covariance (mean-field) or a minibatch estimate. For
+    rule='rect', pass the uncentred second moment C, not the centred covariance."""
+    if P.rule == 'rect':
+        fii, fib, H, Wii, Wib = drift(Wii, Wib, Mii, Mib, Sigma, P)
+        return (np.maximum(P.wmin, Wii + P.dt * fii) * Mii,
+                np.maximum(P.wmin, Wib + P.dt * fib) * Mib, H)
     Wii = np.maximum(Wii, P.wmin * Mii); Wib = np.maximum(Wib, P.wmin * Mib)
     H = harmonic(Wii, Wib)
     HS = H @ Sigma
@@ -185,6 +201,8 @@ def plastic_cov(H, Sigma, nonlin='linear', HS=None):
 
 def step_nl(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
     """core.step with the engine's params.nonlin ('linear' is exactly core.step)."""
+    if P.rule == 'rect':
+        _check_rect(P, nonlin)
     if nonlin == 'linear':
         return step(Wii, Wib, Mii, Mib, Sigma, P)
     Wii = np.maximum(Wii, P.wmin * Mii); Wib = np.maximum(Wib, P.wmin * Mib)
@@ -203,6 +221,11 @@ def drift(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
     Wii = np.maximum(Wii, P.wmin * Mii); Wib = np.maximum(Wib, P.wmin * Mib)
     H = harmonic(Wii, Wib)
     Cii, Cib = plastic_cov(H, Sigma, nonlin)
+    if P.rule == 'rect':
+        _check_rect(P, nonlin)
+        fii = (np.maximum(Cii - P.theta, 0) - P.lam * Wii) * Mii
+        fib = (np.maximum(Cib - P.theta, 0) - P.lam * Wib) * Mib
+        return fii, fib, H, Wii, Wib
     w0 = -P.eta * P.theta
     fii = ((w0 - P.lam * Wii) + P.gamma * P.eta * Cii) * Mii
     fib = ((w0 - P.lam * Wib) + P.eta * Cib) * Mib
@@ -220,6 +243,27 @@ def stationarity(Wii, Wib, Mii, Mib, Sigma, P: Params, nonlin='linear'):
     return dict(r=max(r_ii, r_ib), r_ii=r_ii, r_ib=r_ib)
 
 
+def classify_synapses(Wii, Wib, Mii, Mib, P, r, tol=1e-6):
+    """Final feasible weights, projected residual bound r. Codes are shared with JS:
+    0 absent, 1 pinned, 2 resolved live, 3 unresolved. Groups here are resolved
+    lateral connected components (including singletons), not embedding clusters."""
+    from scipy.sparse.csgraph import connected_components
+    if not np.isfinite(r) or r < 0 or not np.isfinite(tol) or tol < 0:
+        raise ValueError('expected finite nonnegative r and tol')
+
+    def codes(W, M):
+        if np.any((M != 0) & (~np.isfinite(W) | (W < P.wmin))):
+            raise ValueError('classify the projected weights, not an unprojected initial state')
+        live = (W > P.wmin * (1 + tol)) & (P.lam * W > r)
+        return np.where(M, np.where(W == P.wmin, 1, np.where(live, 2, 3)), 0).astype(np.uint8)
+
+    ii, ib = codes(Wii, Mii), codes(Wib, Mib)
+    _, labels = connected_components(ii == 2, directed=False)
+    missing = ~np.isin(labels, np.unique(labels[(ib == 2).any(axis=1)]))
+    return dict(ii=ii, ib=ib, unresolved_neurons=np.flatnonzero(missing).tolist(),
+                unresolved_groups=[np.flatnonzero(labels == k).tolist() for k in np.unique(labels[missing])])
+
+
 def sample_cov(G, center=False):
     """G (batch,B). center=False: GᵀG/batch (known zero mean); True: unbiased sample cov."""
     G = np.asarray(G, float)
@@ -232,6 +276,8 @@ def step_samples(Wii, Wib, Mii, Mib, G, P: Params, center=False, nonlin='linear'
     """Stochastic step with an explicit minibatch G (batch,B).  linear: Sigma replaced by
     sample_cov(G).  relu: rates relu(u − mu) from sampled voltages u = H g (mu = 0, or the
     batch mean if center), batch-mean-centred rate covariance (/(batch−1)); needs batch >= 2."""
+    if P.rule == 'rect':
+        _check_rect(P, nonlin, center)
     if nonlin == 'linear':
         return step(Wii, Wib, Mii, Mib, sample_cov(G, center), P)
     G = np.asarray(G, float)

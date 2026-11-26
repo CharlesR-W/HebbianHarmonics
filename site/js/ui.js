@@ -5,22 +5,29 @@
 import { gradientCss } from "./palette.js";
 
 // The tab shown for an empty hash (it carries the masthead).
-export const HOME_TAB = "talk";
+export const HOME_TAB = "hebb";
 export const tabAliases = { primer: "talk", idea: "basics" };
-export const retiredTabs = { nonlinear: "experiments", diversity: "experiments", method: "experiments" };
-// Top navigation first; sub-pages follow with the parent nav item to highlight.
+// Retired addresses: tab -> [tab, anchor | null]. Any anchor or state on the old address is dropped.
+export const retiredTabs = { nonlinear: ["experiments", null], diversity: ["experiments", null], method: ["experiments", null],
+  readout: ["hebb", "hebb-recovery"] };
+// nav: one of the three essay parts in the top bar. Every other page is an older working page, reached from
+// #experiments ("Older experiments"); it shows a back link and selects no tab. src: the file stem when it differs
+// from the id (content/<src>.html, js/ch_<src>.js), so a page can move address without renaming its files.
 export const tabsMeta = [
+  { id: "hebb", label: "I. Hebbian learning", nav: true },
+  { id: "tiling", label: "II. Manifold tiling", nav: true },
+  { id: "layer", label: "III. One layer", nav: true },
+  { id: "experiments", label: "Older experiments" },
   { id: "talk", label: "The talk" },
   { id: "basics", label: "The basics" },
   { id: "perron", label: "Perron clusters" },
-  { id: "readout", label: "Reading the weights" },
-  { id: "experiments", label: "Experiments" },
-  { id: "fusion", label: "Fusion", parent: "experiments" },
-  { id: "many", label: "Many inputs", parent: "experiments" },
-  { id: "allocation", label: "Who gets the neurons?", parent: "experiments" },
-  { id: "old", label: "More on the covariance rule", parent: "experiments" },
-  { id: "spont", label: "Spontaneous activity", parent: "experiments" },
-].map(t => ({ ...t, title: t.id === HOME_TAB ? "Hebbian Learning on a Resistor Network" : `${t.label} · Hebbian Learning on a Resistor Network` }));
+  { id: "readout-old", label: "Reading the weights (distance rule)", src: "readout" },
+  { id: "fusion", label: "Fusion" },
+  { id: "many", label: "Many inputs" },
+  { id: "allocation", label: "Who gets the neurons?" },
+  { id: "old", label: "More on the covariance rule" },
+  { id: "spont", label: "Spontaneous activity" },
+].map(t => ({ ...t, src: t.src || t.id, title: t.id === HOME_TAB ? "Hebbian Learning on a Resistor Network" : `${t.label} · Hebbian Learning on a Resistor Network` }));
 
 // ---------------------------------------------------------------- basics
 // #tab/anchor?k=v  ->  { tab, anchor, params: URLSearchParams }

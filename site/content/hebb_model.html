@@ -1,0 +1,17 @@
+<h2>The model and the harmonic embedding</h2>
+<p class="placeholder"><span class="ph-tag">In preparation</span> This section is being written.</p>
+<!-- Example of the shared derivation dropdown (DESIGN.md §2a); the section author may keep, edit or replace it. -->
+<details class="deriv" id="hebb-model-deriv-voltages">
+  <summary>Voltages from weights: $u = Hg$</summary>
+  <p>Each interior neuron $i$ sits at the conductance-weighted average of its neighbours, so the current into it
+  balances (Kirchhoff's law):</p>
+  <div class="eq" id="hebb-model-eq-kirchhoff">$$\sum_j w_{ij}\,(u_j - u_i) + \sum_b w_{ib}\,(g_b - u_i) = 0 .$$</div>
+  <p>Split the graph Laplacian $L$ of the whole network into its interior $(I)$ and boundary $(B)$ blocks. The
+  equations read $L_{II}\,u + L_{IB}\,g = 0$, so</p>
+  <div class="eq" id="hebb-model-eq-h">$$u = H g, \qquad H = -L_{II}^{-1} L_{IB},$$</div>
+  <p>provided every interior neuron has a path of positive weights to some input (then $L_{II}$ is invertible). The
+  rows of $L$ sum to zero, so $H\mathbf 1 = \mathbf 1$; and $H \ge 0$ entrywise. Row $h_i$ of $H$ is therefore a
+  mixture of the inputs: neuron $i$'s harmonic embedding. For inputs with second moment
+  $C = \mathbb E[g g^\top] = \Sigma_g + \mu\mu^\top$, the neurons' second moments are
+  $\mathbb E[u_i u_j] = h_i^\top C\, h_j$.</p>
+</details>

@@ -268,6 +268,10 @@ export function defaultParams() {
   return { theta: 0.3, lam: 1.0, eta: 1.0, gamma: 1.0, wmin: 1e-3, dt: 0.05 };
 }
 
+export function canonicalParams() {
+  return { ...defaultParams(), rule: 'rect', wmin: 1e-8, dt: 0.05 };
+}
+
 function withWork(s) {
   const { N, B } = s;
   s.L = new Float64Array(N * N);
@@ -377,7 +381,9 @@ export function dualReluInv(vi, vj, k) {
 function kernel(s, Sigma, P, apply, rates = null) {
   const { N, B, Wii, Wib, Mii, Mib, L, H, HS } = s;
   const wmin = P.wmin, dt = P.dt, lam = P.lam, eta = P.eta, ge = P.gamma * P.eta, w0 = -P.eta * P.theta;
-  const relu = (P.nonlin || 'linear') === 'relu';
+  const relu = (P.nonlin || 'linear') === 'relu', rect = P.rule === 'rect';
+  if (rect && (P.eta !== 1 || P.gamma !== 1 || (P.nonlin || 'linear') !== 'linear'))
+    throw new Error('rect requires unit gains and linear voltages');
   if (apply) {
     for (let k = 0; k < N * N; k++) { const f = wmin * Mii[k]; if (Wii[k] < f) Wii[k] = f; }
     for (let k = 0; k < N * B; k++) { const f = wmin * Mib[k]; if (Wib[k] < f) Wib[k] = f; }
@@ -422,7 +428,7 @@ function kernel(s, Sigma, P, apply, rates = null) {
         if (relu) cov = dualRelu(v[i], v[j], cov);
       }
       const w = Wi[ri + j];
-      const f = (w0 - lam * w) + ge * cov;
+      const f = rect ? Math.max(cov - P.theta, 0) - lam * w : (w0 - lam * w) + ge * cov;
       const af = (w <= wmin && f < 0) ? 0 : Math.abs(f);
       if (af > rII) rII = af;
       if (apply) {
@@ -439,7 +445,7 @@ function kernel(s, Sigma, P, apply, rates = null) {
     if (rates) { cov = 0; const a = i * nb, c2 = b * nb; for (let r = 0; r < nb; r++) cov += Rt[a + r] * Rbt[c2 + r]; cov /= den; }
     else cov = relu ? dualRelu(v[i], Sigma[b * B + b], HS[k]) : HS[k];
     const w = Wb[k];
-    const f = (w0 - lam * w) + eta * cov;
+    const f = rect ? Math.max(cov - P.theta, 0) - lam * w : (w0 - lam * w) + eta * cov;
     const af = (w <= wmin && f < 0) ? 0 : Math.abs(f);
     if (af > rIB) rIB = af;
     if (apply) { const nw = w + dt * f; Wib[k] = nw < wmin ? wmin : nw; }
@@ -499,6 +505,36 @@ export function advance(s, Sigma, P, nSteps) {
  *  Returns {r, rII, rIB}, in weight-per-time units; r/eta is in covariance units. */
 export function stationarity(s, Sigma, P) { return kernel(s, Sigma, P, false); }
 
+/** Final feasible weights: 0 absent, 1 pinned, 2 resolved live, 3 unresolved.
+ *  Unresolved groups are components of the resolved lateral graph with no resolved input. */
+export function classifySynapses(s, P, r, tol = 1e-6) {
+  if (!Number.isFinite(r) || r < 0 || !Number.isFinite(tol) || tol < 0)
+    throw new Error('expected finite nonnegative r and tol');
+  const { N, B } = s;
+  function codes(W, M) {
+    return Uint8Array.from(W, (w, k) => {
+      if (!M[k]) return 0;
+      if (!Number.isFinite(w) || w < P.wmin) throw new Error('classify projected weights');
+      return w === P.wmin ? 1 : w > P.wmin * (1 + tol) && P.lam * w > r ? 2 : 3;
+    });
+  }
+  const ii = codes(s.Wii, s.Mii), ib = codes(s.Wib, s.Mib);
+  const seen = new Uint8Array(N), unresolvedGroups = [];
+  for (let i = 0; i < N; i++) if (!seen[i]) {
+    const group = [i]; seen[i] = 1;
+    let grounded = false;
+    for (let k = 0; k < group.length; k++) {
+      const j = group[k];
+      for (let b = 0; b < B; b++) if (ib[j * B + b] === 2) grounded = true;
+      for (let h = 0; h < N; h++) if (!seen[h] && ii[j * N + h] === 2) {
+        seen[h] = 1; group.push(h);
+      }
+    }
+    if (!grounded) unresolvedGroups.push(group.sort((a, b) => a - b));
+  }
+  return { ii, ib, unresolvedGroups, unresolvedNeurons: unresolvedGroups.flat().sort((a, b) => a - b) };
+}
+
 /** Second-moment estimate of a batch G (batch×B) into out (B×B).
  *  center=false: G^T G / batch (zero mean known: sampler is zero-mean, works for batch=1).
  *  center=true:  sample covariance with the batch mean removed, divided by (batch-1). */
@@ -525,6 +561,7 @@ export function sampleCov(G, batch, B, out = new Float64Array(B * B), center = f
  *  sampleCov(G, center).  nonlin 'relu': rates are computed from the sampled voltages u = H g
  *  (and boundary rates from g) and their minibatch covariance drives plasticity (batch >= 2). */
 export function stepSamples(s, G, batch, P, center = false) {
+  if (P.rule === 'rect' && center) throw new Error('rect requires uncentred moments');
   if ((P.nonlin || 'linear') === 'relu') {
     const res = kernel(s, null, P, true, { G, batch, center });
     s.t++; s.resid = res.r; s.residII = res.rII; s.residIB = res.rIB;

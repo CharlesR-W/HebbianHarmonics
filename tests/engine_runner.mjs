@@ -31,6 +31,11 @@ const ops = {
     const stat = E.stationarity(s, S, P);
     return { ...stateOut(s), H, Hstep, resid, stat };
   },
+  classify({ state, P, r, tol }) {
+    const s = loadState(state);
+    const c = E.classifySynapses(s, P, r, tol);
+    return { ...c, ii: mat(c.ii, s.N, s.N), ib: mat(c.ib, s.N, s.B), preset: E.canonicalParams() };
+  },
   run_samples({ state, Gs, P, center }) {
     const s = loadState(state);
     for (const G of Gs) E.stepSamples(s, flat(G), G.length, P, center);

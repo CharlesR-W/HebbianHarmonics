@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hebbian Learning on a Resistor Network</title>
-<meta name="description" content="An exploratory, live-simulated explorer of Hebbian plasticity as energy descent on a resistor network with linear neurons: harmonic embeddings, Perron clusters, and reading the input statistics back out of the weights.">
+<meta name="description" content="Interactive figures and derivations for a three-part essay on Hebbian learning in a resistor network of neurons: I. Hebbian learning as spectral clustering; II. manifold tiling for similarity matching; III. one layer of a neural network as generalised spectral clustering.">
 <link rel="preload" href="vendor/fonts/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -16,9 +16,17 @@
 <link rel="stylesheet" href="css/readout.css">
 <link rel="stylesheet" href="css/perron.css">
 <link rel="stylesheet" href="css/basics.css">
+<link rel="stylesheet" href="css/hebb_model.css">
+<link rel="stylesheet" href="css/hebb_rule.css">
+<link rel="stylesheet" href="css/hebb_clusters.css">
+<link rel="stylesheet" href="css/hebb_recovery.css">
+<link rel="stylesheet" href="css/hebb_spont.css">
+<link rel="stylesheet" href="css/hebb_nonlinear.css">
+<link rel="stylesheet" href="css/tiling.css">
+<link rel="stylesheet" href="css/layer.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.2L14 13H2z' fill='none' stroke='%2316161a' stroke-width='.8' opacity='.5'/%3E%3Crect x='6' y='0.5' width='4' height='4' fill='%232a78d6'/%3E%3Crect x='12' y='11' width='4' height='4' fill='%23eb6834'/%3E%3Crect x='0' y='11' width='4' height='4' fill='%231baf7a'/%3E%3Ccircle cx='8' cy='9.3' r='1.7' fill='%2316161a'/%3E%3C/svg%3E">
 </head>
-<body data-tab="talk">
+<body data-tab="hebb">
 <a class="skip" href="#main">Skip to content</a>
 <div class="banner" role="note">
   <span class="banner-tag">Exploratory report</span>
@@ -28,45 +36,55 @@
   <div class="masthead-inner">
     <h1 class="title">Hebbian Learning on a Resistor Network</h1>
     <p class="subtitle">or, The Path of Least Resistance</p>
-    <p class="byline"><span>Charles R-W</span><span class="dot">·</span><time datetime="2026-11-17">17 November 2026</time><span class="dot">·</span><span>work in progress</span></p>
-    <p class="cta"><a class="explore-link big" href="#talk/talk-title">Start with the talk</a></p>
+    <p class="byline"><span>Charles R-W</span><span class="dot">·</span><time datetime="2026-11-26">26 November 2026</time><span class="dot">·</span><span>work in progress</span></p>
   </div>
 </header>
-<nav class="tabs" aria-label="Chapters">
+<nav class="tabs" aria-label="Parts">
   <div class="tabs-inner">
-    <a class="tabs-home" href="#talk" title="Hebbian Learning on a Resistor Network: back to the start">The Path of Least Resistance</a>
+    <a class="tabs-home" href="#hebb" title="Hebbian Learning on a Resistor Network: back to the start">Hebbian Learning on a Resistor Network</a>
     <div class="tablist" role="tablist">
-      <a role="tab" href="#talk" data-tab="talk" class="tab-mark" aria-selected="true">The talk</a>
-      <a role="tab" href="#basics" data-tab="basics" aria-selected="false">The basics</a>
-      <a role="tab" href="#perron" data-tab="perron" aria-selected="false">Perron clusters</a>
-      <a role="tab" href="#readout" data-tab="readout" aria-selected="false">Reading the weights</a>
-      <a role="tab" href="#experiments" data-tab="experiments" aria-selected="false">Experiments</a>
+      <a role="tab" href="#hebb" data-tab="hebb" class="tab-mark" aria-selected="true">I. Hebbian learning</a>
+      <a role="tab" href="#tiling" data-tab="tiling" aria-selected="false">II. Manifold tiling</a>
+      <a role="tab" href="#layer" data-tab="layer" aria-selected="false">III. One layer</a>
     </div>
   </div>
 </nav>
 <main id="main">
-  <section class="tab-panel" id="tab-talk" data-tab="talk">
+  <section class="tab-panel" id="tab-hebb" data-tab="hebb">
+    <article class="prose"></article>
+  </section>
+  <section class="tab-panel" id="tab-tiling" data-tab="tiling" hidden>
+    <header class="page-head"><p class="kicker">Part II</p><h1>Manifold tiling</h1></header>
+    <article class="prose"></article>
+  </section>
+  <section class="tab-panel" id="tab-layer" data-tab="layer" hidden>
+    <header class="page-head"><p class="kicker">Part III</p><h1>One layer</h1></header>
+    <article class="prose"></article>
+  </section>
+  <!-- Older working pages: not in the top bar; reached from #experiments ("Older experiments" in the footer). -->
+  <section class="tab-panel" id="tab-experiments" data-tab="experiments" hidden>
+    <header class="page-head"><h1>Older experiments</h1></header>
+    <article class="prose"></article>
+  </section>
+  <section class="tab-panel" id="tab-talk" data-tab="talk" hidden>
+    <header class="page-head"><a class="experiments-back" href="#experiments">← Older experiments</a></header>
     <article class="prose"></article>
   </section>
   <section class="tab-panel" id="tab-basics" data-tab="basics" hidden>
-    <header class="page-head"><h1>The basics</h1></header>
+    <header class="page-head"><a class="experiments-back" href="#experiments">← Older experiments</a><h1>The basics</h1></header>
     <article class="prose"></article>
   </section>
   <section class="tab-panel" id="tab-perron" data-tab="perron" hidden>
-    <header class="page-head"><p class="kicker">Covariance rule</p><h1>Clusters are Perron parts</h1></header>
+    <header class="page-head"><a class="experiments-back" href="#experiments">← Older experiments</a><p class="kicker">Covariance rule</p><h1>Clusters are Perron parts</h1></header>
     <article class="prose"></article>
   </section>
-  <section class="tab-panel" id="tab-readout" data-tab="readout" hidden>
-    <header class="page-head"><h1>Reading the weights</h1></header>
-    <article class="prose"></article>
-  </section>
-  <section class="tab-panel" id="tab-experiments" data-tab="experiments" hidden>
-    <header class="page-head"><h1>Experiments</h1></header>
+  <section class="tab-panel" id="tab-readout" data-tab="readout-old" hidden>
+    <header class="page-head"><a class="experiments-back" href="#experiments">← Older experiments</a><p class="kicker">Distance rule</p><h1>Reading the weights</h1></header>
     <article class="prose"></article>
   </section>
   <section class="tab-panel" id="tab-fusion" data-tab="fusion" hidden>
     <header class="page-head">
-      <a class="experiments-back" href="#experiments">← Experiments</a>
+      <a class="experiments-back" href="#experiments">← Older experiments</a>
       <p class="kicker">Experiments · fusion</p>
       <h1>Fusion</h1>
     </header>
@@ -74,7 +92,7 @@
   </section>
   <section class="tab-panel" id="tab-many" data-tab="many" hidden>
     <header class="page-head">
-      <a class="experiments-back" href="#experiments">← Experiments</a>
+      <a class="experiments-back" href="#experiments">← Older experiments</a>
       <p class="kicker">Experiments · many</p>
       <h1>Many inputs</h1>
     </header>
@@ -82,7 +100,7 @@
   </section>
   <section class="tab-panel" id="tab-allocation" data-tab="allocation" hidden>
     <header class="page-head">
-      <a class="experiments-back" href="#experiments">← Experiments</a>
+      <a class="experiments-back" href="#experiments">← Older experiments</a>
       <p class="kicker">Experiments · allocation</p>
       <h1>Who gets the neurons?</h1>
     </header>
@@ -90,7 +108,7 @@
   </section>
   <section class="tab-panel" id="tab-old" data-tab="old" hidden>
     <header class="page-head">
-      <a class="experiments-back" href="#experiments">← Experiments</a>
+      <a class="experiments-back" href="#experiments">← Older experiments</a>
       <p class="kicker">Experiments · old</p>
       <h1>More on the covariance rule</h1>
     </header>
@@ -98,7 +116,7 @@
   </section>
   <section class="tab-panel" id="tab-spont" data-tab="spont" hidden>
     <header class="page-head">
-      <a class="experiments-back" href="#experiments">← Experiments</a>
+      <a class="experiments-back" href="#experiments">← Older experiments</a>
       <p class="kicker">Experiments · spont</p>
       <h1>Spontaneous activity</h1>
     </header>
@@ -106,6 +124,7 @@
   </section>
 </main>
 <footer class="foot">
+  <div><a href="#experiments">Older experiments</a></div>
   <div>Static page, no build step, no tracking, no external requests. Simulations run in your browser.</div>
   <div>Type: Source Serif 4, Inter, JetBrains Mono (SIL OFL). Maths: KaTeX (MIT).</div>
 </footer>

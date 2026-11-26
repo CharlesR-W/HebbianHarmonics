@@ -120,6 +120,54 @@ def test_stochastic_parity():
         assert rel(j["Wii"], a) < 1e-9 and rel(j["Wib"], b) < 1e-9
 
 
+def test_rect_rule_mean_field_and_sampled():
+    # A nonzero mean makes centring a different model. Include positive, negative and
+    # below-threshold products, active decay, pins, and structurally absent edges.
+    state = core.create_state(10, 3, seed=11, p=.8, ii_scale=.1)
+    a, b, mi, mb = state
+    P = core.canonical_params(); P.wmin = .02; P.theta = .45; P.lam = 1.5
+    G = np.random.default_rng(16).normal(size=(12, 3)) + [1., -.6, .2]
+    C = G.T @ G / len(G)
+    a = np.maximum(a, P.wmin) * mi; b = np.maximum(b, P.wmin) * mb
+    H = core.harmonic(a, b); Y = G @ H.T
+    expected = []
+    for w, mask, m in [(a, mi, Y.T @ Y / len(G)), (b, mb, Y.T @ G / len(G))]:
+        expected.append(np.maximum(P.wmin, w + P.dt * (np.maximum(m-P.theta, 0)-P.lam*w)) * mask)
+    for op, args in [('run', dict(Sigma=C, nSteps=1)), ('run_samples', dict(Gs=[G], center=False))]:
+        j = js(op, state=state_dict(*state), P=vars(P), **args)
+        py = (core.step(*state, C, P) if op == 'run' else core.step_samples(*state, G, P))
+        for name, want, arr in zip(['Wii', 'Wib'], expected, py):
+            np.testing.assert_allclose(arr, want, atol=2e-15)
+            np.testing.assert_allclose(j[name], want, atol=2e-15)
+        if op == 'run':
+            r = core.stationarity(*py[:2], mi, mb, C, P)['r']
+            assert abs(j['stat']['r'] - r) < 1e-12
+    # At a projected fixed point with strictly negative raw drift, residual is zero.
+    pins = (mi*P.wmin, mb*P.wmin, mi, mb)
+    zero = np.zeros_like(C)
+    assert core.stationarity(*pins, zero, P)['r'] == 0
+    assert js('run', state=state_dict(*pins), P=vars(P), Sigma=zero, nSteps=1)['stat']['r'] == 0
+
+
+def test_rect_resolved_boundary_paths():
+    P = core.canonical_params(); P.wmin = .125
+    mi = np.ones((5, 5)) - np.eye(5); a = P.wmin*mi
+    a[0, 1] = a[1, 0] = a[2, 3] = a[3, 2] = .375
+    b = np.array([[.5, 0], [.125, .125], [.25, .125], [.125, .125], [.128, .125]])
+    mb = (b > 0).astype(float)
+    state = a, b, mi, mb
+    r, tol = .25, .03125
+    c = core.classify_synapses(*state, P, r, tol)
+    j = js('classify', state=state_dict(*state), P=vars(P), r=r, tol=tol)
+    assert j['preset'] == vars(core.canonical_params())
+    np.testing.assert_array_equal(c['ib'], [[2, 0], [1, 1], [3, 1], [1, 1], [3, 1]])
+    np.testing.assert_array_equal(c['ii'], np.where(a > .25, 2, mi))
+    for k in ('ii', 'ib'):
+        np.testing.assert_array_equal(j[k], c[k])
+    assert j['unresolvedNeurons'] == c['unresolved_neurons'] == [2, 3, 4]
+    assert j['unresolvedGroups'] == c['unresolved_groups'] == [[2, 3], [4]]
+
+
 def test_sampler_covariance():
     Sigma = core.cov_power_law(6, 1.0, seed=4)
     C = np.array(js("sampler", Sigma=Sigma, seed=9, n=40000)["cov"])

@@ -1,6 +1,8 @@
 // Page shell: hash router, lazy chapter loading, maths, side notes, heading anchors, per-chapter ctx.
 // Hash grammar:  #<tab>            a chapter
-//                #<tab>/<id>       scroll to the element with that id inside the chapter
+//                #<tab>/<id>       scroll to the element with that id inside the chapter (closed <details> around
+//                                  it, or the <details> it names, are opened first; see ctx.onAnchor)
+//                #<tab>/<id>?k=v   both; writing state keeps the anchor
 //                #<tab>?k=v&...    chapter state (read/write it through ctx, never directly)
 //                #<id>             any id: finds the chapter holding it (after that chapter has loaded)
 import { parseHash, renderMath, tabsMeta, tabAliases, retiredTabs, HOME_TAB } from "./ui.js";
@@ -38,7 +40,7 @@ function redirect() {
   }
 
   let to;
-  if (Object.hasOwn(retiredTabs, tab)) to = at(retiredTabs[tab], null, "");
+  if (Object.hasOwn(retiredTabs, tab)) to = at(retiredTabs[tab][0], retiredTabs[tab][1], "");
   else if (anchor && Object.hasOwn(anchorMoves[tab] ?? {}, anchor)) {
     const [destination, target] = anchorMoves[tab][anchor];
     to = at(destination, target, destination === "experiments" ? "" : qs);
@@ -50,9 +52,15 @@ function redirect() {
 const chapters = {};          // tab -> { loaded: Promise, ctx }
 let current = null;
 
-const panelOf = tab => document.getElementById(`tab-${tab}`);
+// A panel is found by data-tab (its element id may keep an older name, e.g. #tab-readout for readout-old).
+const panelOf = tab => document.querySelector(`.tab-panel[data-tab="${tab}"]`);
 
 function decorate(root, tab) {
+  // older pages keep linking to each other: their links to #readout mean the old viewer, now at #readout-old
+  if (!tabsById.get(tab)?.nav) root.querySelectorAll('a[href^="#readout"]').forEach(a => {
+    const href = a.getAttribute("href");
+    if (/^#readout(?=$|[/?])/.test(href)) a.setAttribute("href", "#readout-old" + href.slice(8));
+  });
   // heading anchors
   root.querySelectorAll("h2[id], h3[id]").forEach(hd => {
     if (hd.querySelector(":scope > .anchor")) return;
@@ -73,7 +81,7 @@ function decorate(root, tab) {
 }
 
 function makeCtx(tab, panel) {
-  const hooks = { show: [], hide: [], params: [] };
+  const hooks = { show: [], hide: [], params: [], anchor: [] };
   const ctx = {
     tab, panel, article: panel.querySelector("article.prose"),
     // current chapter state from the URL (a fresh URLSearchParams each call)
@@ -96,8 +104,8 @@ function makeCtx(tab, panel) {
         if (v == null) p.delete(k);
         else p.set(k, typeof v === "number" ? String(+v.toPrecision(4)) : typeof v === "boolean" ? (v ? "1" : "0") : String(v));
       }
-      const qs = p.toString();
-      const url = `#${tab}${qs ? "?" + qs : ""}`;
+      const qs = p.toString(), { anchor } = parseHash();
+      const url = `#${tab}${anchor ? "/" + anchor : ""}${qs ? "?" + qs : ""}`;     // the anchor survives
       if (url === location.hash) return;
       if (push) history.pushState(null, "", url); else history.replaceState(history.state, "", url);
       ctx._last = location.hash;
@@ -106,8 +114,13 @@ function makeCtx(tab, panel) {
     onHide(fn) { hooks.hide.push(fn); },
     // fn(params) when the URL state changes from outside (a deep link clicked, back/forward) while this tab is shown
     onParams(fn) { hooks.params.push(fn); },
+    // async fn(anchorId) runs before the router looks up and scrolls to #<tab>/<anchorId>; use it to build the part
+    // of the chapter that holds (or will create) that id. The router awaits every hook.
+    onAnchor(fn) { hooks.anchor.push(fn); },
     get visible() { return current === tab && document.visibilityState === "visible"; },
     renderMath,
+    // re-run the shell's decoration (heading anchors, side notes, maths) on content added after init
+    decorate: el => decorate(el || panel.querySelector("article.prose"), tab),
     slot(name) { return panel.querySelector(`[data-slot="${name}"]`); },
     _hooks: hooks, _last: null,
   };
@@ -117,19 +130,19 @@ function makeCtx(tab, panel) {
 async function loadChapter(tab) {
   if (chapters[tab]) return chapters[tab].loaded;
   const panel = panelOf(tab), article = panel.querySelector("article.prose");
-  const ctx = makeCtx(tab, panel);
+  const ctx = makeCtx(tab, panel), src = tabsById.get(tab).src;
   const rec = chapters[tab] = { ctx };
   rec.loaded = (async () => {
     try {
-      const r = await fetch(`content/${tab}.html`, { cache: "no-cache" });
-      if (!r.ok) throw new Error(`content/${tab}.html: HTTP ${r.status}`);
+      const r = await fetch(`content/${src}.html`, { cache: "no-cache" });
+      if (!r.ok) throw new Error(`content/${src}.html: HTTP ${r.status}`);
       article.innerHTML = await r.text();
     } catch (e) {
       article.innerHTML = `<p class="placeholder">This chapter's text has not been written yet (${e.message}).</p>`;
     }
     decorate(article, tab);
     try {
-      const mod = await import(`./ch_${tab}.js`);
+      const mod = await import(`./ch_${src}.js`);
       if (typeof mod.init === "function") await mod.init(panel, ctx);
       decorate(article, tab);          // the chapter may have added headings, maths or side notes
     } catch (e) {
@@ -155,7 +168,8 @@ async function route() {
   current = tab;
   document.body.dataset.tab = tab;
   document.querySelectorAll(".tab-panel").forEach(p => p.hidden = p.dataset.tab !== tab);
-  const meta = tabsById.get(tab), navTab = meta.parent ?? tab;
+  const meta = tabsById.get(tab), navTab = meta.nav ? tab : null;   // older pages select no tab
+  document.body.dataset.older = meta.nav ? "0" : "1";
   document.querySelectorAll(".tablist a").forEach(a => a.setAttribute("aria-selected", String(a.dataset.tab === navTab)));
   document.title = meta.title;
   const firstLoad = !chapters[tab];
@@ -170,19 +184,44 @@ async function route() {
   }
   if ([...ctx.params.keys()].length || !ctx._last) ctx._last = location.hash;
   if (changed) ctx._hooks.show.forEach(f => f());
-  const target = anchor && panelOf(tab).querySelector(`#${CSS.escape(anchor)}`);
-  if (target) requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
-  else if (changed) window.scrollTo(0, 0);
   // keep the selected tab visible in the scrolling tab strip on phones
-  document.querySelector(`.tablist a[data-tab="${navTab}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (navTab) document.querySelector(`.tablist a[data-tab="${navTab}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (anchor) {
+    for (const f of ctx._hooks.anchor) { try { await f(anchor); } catch (e) { console.error(`anchor ${anchor}:`, e); } }
+    if (current !== tab) return;
+  }
+  const target = anchor && panelOf(tab).querySelector(`#${CSS.escape(anchor)}`);
+  if (target) {
+    // open the <details> the link names and every closed <details> around it, then land on it
+    if (target.matches("details")) target.open = true;
+    for (let d = target.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+    requestAnimationFrame(() => { target.scrollIntoView({ block: "start" }); holdOn(target); });
+  } else if (changed) window.scrollTo(0, 0);
+}
+
+// After a jump to an anchor, content above it can still grow (lazy sections, fonts, maths). Keep the target in place
+// while the page settles: re-scroll on every size change of its chapter for up to 3 s, until the reader scrolls.
+let releaseHold = null;
+function holdOn(target) {
+  releaseHold?.();
+  const article = target.closest(".tab-panel"), t0 = performance.now();
+  const ro = new ResizeObserver(() => { if (performance.now() - t0 < 3000) target.scrollIntoView({ block: "start" }); else release(); });
+  const evs = ["wheel", "touchstart", "keydown", "pointerdown"];
+  const release = () => { ro.disconnect(); evs.forEach(ev => removeEventListener(ev, release, true)); clearTimeout(timer); if (releaseHold === release) releaseHold = null; };
+  evs.forEach(ev => addEventListener(ev, release, { capture: true, passive: true }));
+  const timer = setTimeout(release, 3000);
+  ro.observe(article);
+  releaseHold = release;
 }
 
 window.addEventListener("hashchange", route);
-// a link to the hash we are already on (e.g. a tour link clicked twice) still re-applies its state
+// a link to the hash we are already on (e.g. a tour link clicked twice) still re-applies its state, and a link to
+// the anchor we are already on scrolls to it again
 document.addEventListener("click", e => {
-  const a = e.target.closest("a[href^='#']");
-  if (a && a.getAttribute("href") === location.hash && a.getAttribute("href").includes("?")) {
-    e.preventDefault(); const c = chapters[current]; if (c) c.ctx._last = null; route(); }
+  const a = e.target.closest("a[href^='#']"), href = a?.getAttribute("href");
+  if (!a || href !== location.hash || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  if (href.includes("?")) { e.preventDefault(); const c = chapters[current]; if (c) c.ctx._last = null; route(); }
+  else if (href.includes("/")) { e.preventDefault(); route(); }
 });
 document.addEventListener("visibilitychange", () => {
   const c = current && chapters[current];
