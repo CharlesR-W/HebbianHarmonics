@@ -1,6 +1,6 @@
 // Part I, section "clusters": the figures inside disclosures.
-//   mountPhase   predicted parts over the plane of θ and the g₁–g₂ covariance, with 80 runs (data/hebb/clusters/phase.json)
-//   mountTree    A = C − θ11ᵀ for 8 inputs with the stable parts outlined, beside the correlation tree cut at θ (exact, here)
+//   mountPhase   candidate parts over the plane of θ and the g₁–g₂ covariance, with 80 runs (data/hebb/clusters/phase.json)
+//   mountTree    A = C − θ11ᵀ for 8 inputs with the candidate parts outlined, beside the correlation tree cut at θ (exact, here)
 //   mountStarts  same settings, different random starts: same groups, different sizes (starts.json)
 //   mountBig     12 to 16 inputs: each group's mixture against its part and against the eigenvectors of C (big.json)
 import * as ui from "./ui.js";
@@ -15,10 +15,10 @@ const inputLabel = b => "g" + String(b + 1).split("").map(d => SUBD[d]).join("")
 
 // ======================================================================= phase map
 export function mountPhase(slot, ctx, data) {
-  const f0 = data.config.floors[0], runs = data.runs.filter(r => r.floor === f0);
+  const runs = data.runs;
   const TH = [0.03, 0.85], RHO = [-0.5, 0.9], nx = 164, ny = 112;
   const sigmaAt = rho => M.sigma3([1, 1, 1], [rho, data.config.r13, data.config.r23]);
-  // predicted arrangement (set of stable parts) on a grid of cells
+  // the set of candidate parts on a grid of cells
   const cls = new Int16Array(nx * ny), names = [], keys = new Map();
   for (let j = 0; j < ny; j++) {
     const rho = RHO[1] - (j + 0.5) / ny * (RHO[1] - RHO[0]), C = sigmaAt(rho);
@@ -31,15 +31,15 @@ export function mountPhase(slot, ctx, data) {
   }
   const order = names.map((x, k) => k).sort((a, b) => names[b].n - names[a].n);
   const colorOfClass = new Map(order.map((k, r) => [k, tint(catColor((r + 3) % 8), 0.42)]));
-  const nameOf = x => x.parts.length ? x.parts.map(S => setName(S)).join(" and ") : "no stable part";
+  const nameOf = x => x.parts.length ? x.parts.map(S => setName(S)).join(" and ") : "no candidate";
   const box = ui.h("div", { class: "cp-map" });
   const cv = ui.h("canvas", { style: { display: "block", width: "100%" } });
   box.append(cv);
   const foot = ui.h("div", { class: "cl-foot" });
-  ui.legend({ parent: foot, title: "Predicted parts:", items: order.filter(k => names[k].n > 30).map(k => ({ label: nameOf(names[k]), color: colorOfClass.get(k), shape: "square" })) });
+  ui.legend({ parent: foot, title: "Candidate parts:", items: order.filter(k => names[k].n > 30).map(k => ({ label: nameOf(names[k]), color: colorOfClass.get(k), shape: "square" })) });
   ui.legend({ parent: foot, items: [
-    { label: "run: a group on every predicted part", color: P.fg, shape: "dot" },
-    { label: "run: groups on predicted parts, some parts empty", color: P.fg, shape: "ring" }] });
+    { label: "run: a group on every candidate", color: P.fg, shape: "dot" },
+    { label: "run: groups on candidates, some candidates empty", color: P.fg, shape: "ring" }] });
   slot.replaceChildren(box, foot);
   const pad = { l: 52, r: 12, t: 10, b: 40 };
   let geo = null;
@@ -74,16 +74,14 @@ export function mountPhase(slot, ctx, data) {
     let best = null, bd = 9;
     for (const r of runs) { const d = Math.hypot(geo.X(r.theta) - x, geo.Y(r.rho) - y); if (d < bd) { bd = d; best = r; } }
     if (!best) { ui.hideTip(); return; }
-    const rows = best.parts.map((q, j) => ({ name: `predicted ${setName(q.S)} at ${hstr(q.h)}`, value: best.groups.some(g => g.part === j) ? "" : "empty" }));
-    for (const g of best.groups) rows.push({ name: `${g.n} neurons at ${hstr(g.h)}`, value: g.part == null ? "off every part" : `${ui.fmt(g.dist, 2)} from its part` });
-    if (best.n_unresolved) rows.push({ name: `${best.n_unresolved} neurons lost every synapse`, value: "" });
+    const rows = best.parts.map((q, j) => ({ name: `candidate ${setName(q.S)} at ${hstr(q.h)}`, value: best.groups.some(g => g.part === j) ? "" : "empty" }));
+    for (const g of best.groups) rows.push({ name: `${g.n} neurons at ${hstr(g.h)}`, value: g.part == null ? "off every candidate" : `${ui.fmt(g.dist, 2)} from its candidate` });
+    if (best.n_lost) rows.push({ name: `${best.n_lost} lost neurons`, value: "no group" });
     ui.showTip(e.clientX, e.clientY, ui.tipRows(`θ = ${fx(best.theta)}, covariance ${fx(best.rho)}`, rows));
   });
   cv.addEventListener("pointerleave", () => ui.hideTip());
-  const c = { runs: runs.length, conv: 0, allOn: 0, full: 0, empty: 0, parts: 0, unres: 0, unresRuns: 0 };
-  for (const r of runs) { c.conv += r.converged; c.allOn += r.n_on === r.n_groups; c.full += r.n_empty === 0; c.empty += r.n_empty; c.parts += r.n_parts; c.unres += r.n_unresolved; c.unresRuns += r.n_unresolved > 0; }
-  const r1 = data.runs.filter(r => r.floor === data.config.floors[1]);
-  c.same = r1.length === runs.length && r1.every(x => { const y = runs.find(z => z.rho === x.rho && z.theta === x.theta); return y && y.n_groups === x.n_groups && y.n_on === x.n_on && y.n_empty === x.n_empty && y.n_unresolved === x.n_unresolved; });
+  const c = { runs: runs.length, conv: 0, allOn: 0, full: 0, empty: 0, parts: 0, lost: 0, lostRuns: 0, cross: 0 };
+  for (const r of runs) { c.conv += r.converged; c.allOn += r.n_on === r.n_groups; c.full += r.n_empty === 0; c.empty += r.n_empty; c.parts += r.n_parts; c.lost += r.n_lost; c.lostRuns += r.n_lost > 0; c.cross += r.cross_live; }
   return c;
 }
 
@@ -102,7 +100,7 @@ function supportName(S) {
   }
   return `{${parts.join(", ")}}`;
 }
-const FRAMES = [0.05, 0.3, 0.45, 0.6, 0.85];
+const FRAMES = [0.1, 0.3, 0.6, 0.85];      // between the merge levels 0.15 / 0.45 / 0.75 (at a level the strict test ties)
 export function mountTree(slot, ctx) {
   const NOPART = P.ink2, ids = M.TREE_PRESETS.map(p => p.id), cache = {};
   const preset = id => {
@@ -128,8 +126,8 @@ export function mountTree(slot, ctx) {
   const read = ui.h("p", { class: "cl-read" });
   const foot = ui.h("div", { class: "cl-foot" });
   ui.colorbar({ parent: foot, map: "div", range: [-1, 1], label: "$A_{bc} = C_{bc} - \\theta$", width: 220, ticks: [-1, -0.5, 0, 0.5, 1] });
-  ui.legend({ parent: foot, items: [{ label: "stable part (outline / branch, one colour each)", color: catColor(0), shape: "ring" },
-    { label: "branch with no matching stable part", color: NOPART, shape: "dash" }, { label: "θ", color: P.accent, shape: "dash" }] });
+  ui.legend({ parent: foot, items: [{ label: "candidate part (outline / branch, one colour each)", color: catColor(0), shape: "ring" },
+    { label: "branch with no matching candidate", color: NOPART, shape: "dash" }, { label: "θ", color: P.accent, shape: "dash" }] });
   const strip = ui.h("div", { class: "ct-strip" });
   const frames = FRAMES.map(t => {
     const b = ui.h("button", { type: "button", class: "ct-frame", title: `show θ = ${fx(t)}` });
@@ -211,7 +209,7 @@ export function mountTree(slot, ctx) {
     for (const f of frames) {
       const parts = coloured(M.stableParts(pr.C, B, f.t), pr.pos);
       matrix(f.sv, pr, pr.C.map(v => v - f.t), parts, false);
-      f.head.textContent = `θ = ${fx(f.t)}: ${parts.length} part${parts.length === 1 ? "" : "s"}`;
+      f.head.textContent = `θ = ${fx(f.t)}: ${parts.length} candidate${parts.length === 1 ? "" : "s"}`;
       f.b.classList.toggle("on", Math.abs(f.t - theta) < 1e-9);
     }
     const A = pr.C.map(v => v - theta), parts = coloured(M.stableParts(pr.C, B, theta), pr.pos);
@@ -221,8 +219,8 @@ export function mountTree(slot, ctx) {
     const partKeys = new Set(parts.map(p => p.key)), cutKeys = new Set(cut.map(M.keyOf));
     const same = cut.length === parts.length && parts.every(p => cutKeys.has(p.key)), n = parts.length;
     const level = pid === "hier" && [0.15, 0.45, 0.75].some(l => Math.abs(l - theta) < 1e-9);
-    read.innerHTML = `<b>θ = ${fx(theta)}</b>${level ? " (exactly a merge level: a tie)" : ""}: ${n} stable part${n === 1 ? "" : "s"}${n ? ` (${parts.map(p => `<span class="swatch round" style="--sw:${p.color}"></span>${supportName(p.S)}`).join(", ")})` : ""}; ` +
-      (same ? `exactly the ${cut.length} branch${cut.length === 1 ? "" : "es"} above the cut.` : `the branches above the cut are ${cut.map(S => supportName(S) + (partKeys.has(M.keyOf(S)) ? "" : " (not a stable part)")).join(", ") || "none"}.`);
+    read.innerHTML = `<b>θ = ${fx(theta)}</b>${level ? " (exactly a merge level: outside drives tie θ, so the strict test certifies nothing there)" : ""}: ${n} certified candidate${n === 1 ? "" : "s"}${n ? ` (${parts.map(p => `<span class="swatch round" style="--sw:${p.color}"></span>${supportName(p.S)}`).join(", ")})` : ""}; ` +
+      (same ? `exactly the ${cut.length} branch${cut.length === 1 ? "" : "es"} above the cut.` : `the branches above the cut are ${cut.map(S => supportName(S) + (partKeys.has(M.keyOf(S)) ? "" : " (not certified)")).join(", ") || "none"}.`);
   }
   draw();
   ctx.onParams(p => {
@@ -236,12 +234,12 @@ export function mountTree(slot, ctx) {
 // ======================================================================= random starts: same groups, different sizes
 const PART_COL = { "0": catColor(0), "1": catColor(1), "2": catColor(2), "01": catColor(3) };
 export function mountStarts(slot, ctx, data) {
-  const f0 = data.config.floors[0], N = data.config.N;
+  const N = data.config.N;
   const HEAD = { ind: "three independent inputs", pair: "g₁, g₂ covariance 0.6, g₃ independent" };
   const out = [];
   const used = new Set();
   for (const key of Object.keys(data.config.settings)) {
-    const runs = data.runs.filter(r => r.key === key && r.floor === f0).sort((a, b) => a.seed - b.seed);
+    const runs = data.runs.filter(r => r.key === key).sort((a, b) => a.seed - b.seed);
     const th = data.config.settings[key].theta;
     out.push(ui.h("div", { class: "cr-head", html: `${HEAD[key]}, $\\theta = ${th}$, ${N} neurons` }));
     for (const r of runs) {
@@ -251,24 +249,24 @@ export function mountStarts(slot, ctx, data) {
         const k = g.S.join(""); used.add(k);
         bar.append(ui.h("span", { class: "cr-seg", style: { flex: `${g.n} 0 0`, background: PART_COL[k] || P.ink2 }, text: String(g.n), title: `${g.n} neurons on ${setName(g.S)}` }));
       }
-      if (r.n_unresolved) bar.append(ui.h("span", { class: "cr-seg dead", style: { flex: `${r.n_unresolved} 0 0` }, title: `${r.n_unresolved} neurons lost every synapse` }));
+      if (r.n_lost) bar.append(ui.h("span", { class: "cr-seg dead", style: { flex: `${r.n_lost} 0 0` }, title: `${r.n_lost} lost neurons` }));
       out.push(ui.h("div", { class: "cr-row" }, ui.h("span", { class: "cr-lab", text: `start ${r.seed}` }), bar));
     }
   }
   const lg = ui.legend({ items: [...used].sort().map(k => ({ label: `group on ${setName(k.split("").map(Number))}`, color: PART_COL[k], shape: "square" }))
-    .concat([{ label: "neurons that lost every synapse", color: P.other, shape: "square" }]) });
+    .concat([{ label: "lost neurons (in no group)", color: P.other, shape: "square" }]) });
   lg.el.classList.add("chart-legend");
   slot.replaceChildren(...out, lg.el);
   ui.renderMath(slot);
-  // summary: within each setting, is the set of groups (by inputs kept) the same in every run, and on predicted parts?
+  // summary: within each setting, is the set of groups (by inputs kept) the same in every run, and on candidate parts?
   const summ = {};
   for (const key of Object.keys(data.config.settings)) {
     const runs = data.runs.filter(r => r.key === key);
     const sets = new Set(runs.map(r => r.groups.map(g => g.S.join("")).sort().join("|")));
-    const sizes = runs.filter(r => r.floor === f0).map(r => r.groups.map(g => g.n));
+    const sizes = runs.map(r => r.groups.map(g => g.n));
     summ[key] = { sameGroups: sets.size === 1, allOn: runs.every(r => r.n_on === r.n_groups), conv: runs.every(r => r.converged),
       minLargest: Math.min(...sizes.map(s => Math.max(...s))), maxLargest: Math.max(...sizes.map(s => Math.max(...s))),
-      unres: runs.filter(r => r.floor === f0).map(r => r.n_unresolved), nRuns: runs.length };
+      lost: runs.map(r => r.n_lost), cross: runs.reduce((a, r) => a + r.cross_live, 0), nRuns: runs.length };
   }
   return summ;
 }
@@ -276,27 +274,27 @@ export function mountStarts(slot, ctx, data) {
 // ======================================================================= more inputs: groups are parts, not eigenvectors
 const BIG_NAME = { blocks12: "12 inputs in 3 blocks", hier16: "16 inputs, hierarchy", ring16: "16 inputs on a ring" };
 export function mountBig(slot, ctx, data) {
-  const f0 = data.config.floors[0], runs = data.runs.filter(r => r.floor === f0);
+  const runs = data.runs;
   const tbl = ui.h("table", { class: "data" });
-  tbl.append(ui.h("tr", {}, ...["inputs", "θ", "predicted parts", "groups (neurons)", "group vs its part: lowest cosine", "group vs eigenvectors of C: highest cosine", "neurons with no live synapse"].map(t => ui.h("th", { text: t }))));
+  tbl.append(ui.h("tr", {}, ...["inputs", "θ", "candidate parts", "groups (neurons)", "group vs its candidate: lowest cosine", "group vs eigenvectors of C: highest cosine", "lost neurons"].map(t => ui.h("th", { text: t }))));
   for (const r of runs) {
     const cp = r.groups.length ? Math.min(...r.groups.map(g => g.cos_part)) : null, ce = r.groups.length ? Math.max(...r.groups.map(g => g.cos_eig)) : null;
     tbl.append(ui.h("tr", {}, ui.h("td", { text: BIG_NAME[r.key] }), ui.h("td", { class: "num", text: fx(r.theta) }), ui.h("td", { class: "num", text: String(r.n_parts) }),
       ui.h("td", { class: "num", text: r.groups.length ? `${r.n_groups} (${r.groups.map(g => g.n).join(", ")})` : "none" }),
       ui.h("td", { class: "num", text: cp == null ? "–" : ui.fmtFixed(cp, 4) }), ui.h("td", { class: "num", text: ce == null ? "–" : ui.fmtFixed(ce, 2) }),
-      ui.h("td", { class: "num", text: `${r.n_unresolved} of ${data.config.N}` })));
+      ui.h("td", { class: "num", text: `${r.n_lost} of ${data.config.N}` })));
   }
   const pick = runs.filter(r => r.groups.length > 1);
   let cur = pick.find(r => r.key === ctx.param("bk", "hier16") && Math.abs(r.theta - ctx.param("bt", 0.35)) < 1e-9) || pick[0];
   const sel = ui.select({ label: "run shown in the bars", options: pick.map(r => ({ value: `${r.key}@${r.theta}`, label: `${BIG_NAME[r.key]}, θ = ${fx(r.theta)}` })), value: `${cur.key}@${cur.theta}`,
     onChange: v => { cur = pick.find(r => `${r.key}@${r.theta}` === v); ctx.setParams({ bk: cur.key, bt: cur.theta }); draw(); } });
   const bars = ui.h("div"), eigs = ui.h("div");
-  slot.replaceChildren(ui.h("div", { class: "table-scroll" }, tbl), sel.el, ui.h("div", { class: "cl-title", text: "Each group's mixture (bars) and its predicted part (dots)" }), bars,
+  slot.replaceChildren(ui.h("div", { class: "table-scroll" }, tbl), sel.el, ui.h("div", { class: "cl-title", text: "Each group's mixture (bars) and its candidate part (dots)" }), bars,
     ui.h("div", { class: "cl-title", text: "The top four eigenvectors of C, for comparison (bars below zero are negative entries)" }), eigs);
   function draw() {
     const cv = data.covariances[cur.key], B = cv.C.length, labels = Array.from({ length: B }, (_, b) => inputLabel(b));
-    barMultiples(bars, { labels, yrange: [0, Math.max(0.3, ...cur.groups.map(g => Math.max(...g.h))) * 1.05], valueName: "group mixture", overlayName: "predicted part", height: 84, panelWidth: 170, labelEvery: B > 12 ? 4 : 2,
-      panels: cur.groups.map((g, k) => ({ title: `${g.n} neurons`, sub: `cos with part ${ui.fmtFixed(g.cos_part, 4)}; best eigenvector ${ui.fmtFixed(g.cos_eig, 2)}`, values: g.h, overlay: cur.parts[g.nearest].h, color: catColor(k) })) });
+    barMultiples(bars, { labels, yrange: [0, Math.max(0.3, ...cur.groups.map(g => Math.max(...g.h))) * 1.05], valueName: "group mixture", overlayName: "candidate part", height: 84, panelWidth: 170, labelEvery: B > 12 ? 4 : 2,
+      panels: cur.groups.map((g, k) => ({ title: `${g.n} neurons`, sub: `cos with candidate ${ui.fmtFixed(g.cos_part, 4)}; best eigenvector ${ui.fmtFixed(g.cos_eig, 2)}`, values: g.h, overlay: cur.parts[g.nearest].h, color: catColor(k) })) });
     // sign of each eigenvector: its sum positive (or, when the sum is zero, its first non-zero entry)
     const ev4 = cv.eigvecs.slice(0, 4).map(v => { const s = v.reduce((a, b) => a + b, 0), f = v.find(x => Math.abs(x) > 1e-6) || 1; return (Math.abs(s) > 1e-6 ? s : f) < 0 ? v.map(x => -x) : v; });
     const m = Math.max(...ev4.flat().map(Math.abs));
@@ -308,8 +306,8 @@ export function mountBig(slot, ctx, data) {
   return {
     nRuns: runs.length, nWith: withG.length, allOn: runs.every(r => r.n_on === r.n_groups), same: runs.every(r => r.groups.every(g => g.same_inputs)),
     minCosPart: Math.min(...withG.flatMap(r => r.groups.map(g => g.cos_part))), maxCosEig: Math.max(...withG.flatMap(r => r.groups.map(g => g.cos_eig))),
-    dead: runs.filter(r => r.n_unresolved === data.config.N).map(r => `${BIG_NAME[r.key]} at θ = ${fx(r.theta)} (largest input drive at the start ${ui.fmtFixed(r.start_max_drive, 2)})`),
-    belowMatch: runs.filter(r => r.n_unresolved > 0 && r.n_unresolved === data.config.N - r.start_n_above).length, withUnres: runs.filter(r => r.n_unresolved > 0).length,
-    floorsAgree: runs.every(r => { const s = data.runs.find(x => x.floor !== f0 && x.key === r.key && x.theta === r.theta); return s && s.n_groups === r.n_groups && s.n_unresolved === r.n_unresolved && s.n_empty === r.n_empty; }),
+    dead: runs.filter(r => r.n_lost === data.config.N).map(r => `${BIG_NAME[r.key]} at θ = ${fx(r.theta)} (largest input drive at the start ${ui.fmtFixed(r.start_max_drive, 2)})`),
+    belowMatch: runs.filter(r => r.n_lost > 0 && r.n_lost === data.config.N - r.start_n_above).length, withLost: runs.filter(r => r.n_lost > 0).length,
+    cross: runs.reduce((a, r) => a + r.cross_live, 0), conv: runs.every(r => r.converged),
   };
 }

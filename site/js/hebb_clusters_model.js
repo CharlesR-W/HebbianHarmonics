@@ -6,7 +6,7 @@ import { eigh, makeRng, cov3 } from "./engine.js";
 export const TOL = 1e-9;
 
 // ------------------------------------------------------------------ one principal submatrix
-// The top eigenpair of A_SS (A = C − θ11ᵀ, C a flat B×B array) and the three conditions of a stable part.
+// The top eigenpair of A_SS (A = C − θ11ᵀ, C a flat B×B array) and the three conditions of a candidate part.
 // Returns {S, sub (|S|×|S| flat), c, gap, hS (top eigenvector, sign chosen so its sum is ≥ 0), positive, h (the mixture
 // hS / sum, zero off S; null if not positive), Ah (A h over all inputs), outside: [{b, v}], ok: {pos, c, out}, pass,
 // other: a positive eigenvector of A_SS that is not the top one ({vec, value}) or null}.
@@ -39,7 +39,7 @@ export function subsets(B) {
   return out.sort((a, b) => a.length - b.length || a.join().localeCompare(b.join()));
 }
 
-// The stable parts: S whose top eigenvalue on A_SS is simple and positive with an all-positive eigenvector, and every
+// The candidate parts: S whose top eigenvalue on A_SS is simple and positive with an all-positive eigenvector, and every
 // input outside S strictly below threshold. Returns [{S, h (Float64Array B), c, margin, gap}].
 export function stableParts(C, B, theta) {
   const out = [];

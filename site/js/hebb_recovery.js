@@ -69,7 +69,7 @@ function pipeline(ctx, d) {
     // row groups, in display order
     const rg = []; let s = 0;
     ex.groups.forEach((g, k) => { rg.push({ start: s, end: s + g.n, color: catColor(k), label: `group ${k + 1}` }); s += g.n; });
-    if (s < N) rg.push({ start: s, end: N, color: P.other, label: "unresolved" });
+    if (s < N) rg.push({ start: s, end: N, color: P.other, label: "lost" });
     const C2 = N + B, Wv = new Float32Array(N * C2), Hv = new Float32Array(N * B);
     let wmax = 0;
     for (let a = 0; a < N; a++) {
@@ -77,7 +77,7 @@ function pipeline(ctx, d) {
       for (let c = 0; c < N; c++) { const v = ex.Wii[i][ord[c]]; Wv[a * C2 + c] = v; wmax = Math.max(wmax, v); }
       for (let b = 0; b < B; b++) { const v = ex.Wib[i][b]; Wv[a * C2 + N + b] = v; wmax = Math.max(wmax, v); Hv[a * B + b] = ex.H[i][b]; }
     }
-    const who = a => { const i = ord[a], k = gOf[i]; return `neuron ${i + 1}${k >= 0 ? ` (group ${k + 1})` : " (unresolved)"}`; };
+    const who = a => { const i = ord[a], k = gOf[i]; return `neuron ${i + 1}${k >= 0 ? ` (group ${k + 1})` : " (lost)"}`; };
     const wOpts = { values: Wv, rows: N, cols: C2, map: "ink", range: [0, niceUp(wmax)], size: 290, zlabel: "weight $w$",
       groups: { rows: rg, cols: [...rg.map(g => ({ ...g, label: "" })), { start: N, end: C2, color: P.ink2, label: "inputs" }] },
       xlabel: "neurons | inputs", ylabel: "neuron",
@@ -86,13 +86,13 @@ function pipeline(ctx, d) {
       groups: { rows: rg, cols: [] }, colLabels: [...Array(B)].map((_, b) => gl(b)), xlabel: "input",
       tooltip: (a, b, v) => ui.tipRows(who(a), [{ name: `share of ${gl(b)}`, value: ui.fmt(v, 3) }]) };
     if (!hW) { hW = heatmap(bW, wOpts); hH = heatmap(bH, hOpts); } else { hW.update(wOpts); hH.update(hOpts); }
-    meas = measured(bM, ex, th, B);
+    meas = measured(bM, ex, th, B, d.config.params.lam);
     hC.update({ values: ex.C_hat }); hT.update({ values: d.C });
-    const unres = ex.n_unresolved ? ` and ${ex.n_unresolved} unresolved (no resolved path to an input; left out)` : "";
+    const unres = ex.n_unresolved ? ` and ${ex.n_unresolved} lost (no live path to an input; left out)` : "";
     stat.innerHTML = `${N} neurons: ${K} group${K === 1 ? "" : "s"} of copies${unres} · ${ui.fmtInt(ex.live_ib)} live input and ${ui.fmtInt(ex.live_ii)} live lateral synapses · `
       + `<b class="hr-big">${ex.rank}</b> independent equations for the <b>${unknowns}</b> unknowns · completion error ‖Ĉ − C‖/‖C‖ <b class="hr-big">${pct(ex.rel_err)}</b>`;
     const t1 = ctx.slot("title1");
-    if (t1) t1.innerHTML = `The weights of a network trained at θ = ${th} give ${ex.rank} independent equations for the ${unknowns} entries of the inputs' second moment; the rest has to be chosen.`;
+    if (t1) t1.innerHTML = `The weights of a network trained at θ = ${th} give ${ex.rank} independent equations for the ${unknowns} entries of the inputs' second moment.`;
     details1(ctx, d, ex);
   }
   show(th0);
@@ -101,10 +101,10 @@ function pipeline(ctx, d) {
 }
 
 // what each group of copies measures: on its support (C h)_b = theta + lambda w_b (a bar); elsewhere only <= theta
-function measured(el, ex, th, B) {
+function measured(el, ex, th, B, lam) {
   el.replaceChildren();
   const groups = ex.groups, W = 300, rowH = 54, top = 4, lw = 0, colW = (W - lw - 4) / B;
-  const ys = groups.flatMap(g => g.S.map(b => th + g.c * g.h[b]));
+  const ys = groups.flatMap(g => g.S.map(b => th + lam * g.w[b]));
   const ymax = niceUp(1.05 * Math.max(th * 1.4, ...ys));
   const Hh = top + groups.length * rowH + 16;
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${Hh}`, class: "hr-meas", role: "img", "aria-label": "measured combinations per group" }, el);
@@ -119,7 +119,7 @@ function measured(el, ex, th, B) {
       const x = lw + 2 + b * colW, on = g.S.includes(b);
       const hit = svgEl("rect", { x, y: y0, width: colW, height: rowH - 16, fill: "transparent" }, svg);
       if (on) {
-        const v = th + g.c * g.h[b];
+        const v = th + lam * g.w[b];
         svgEl("rect", { x: x + colW * .15, y: sc(v), width: colW * .7, height: base - sc(v), fill: catColor(k), opacity: .9 }, svg);
         hit.addEventListener("pointermove", ev => ui.showTip(ev.clientX, ev.clientY, ui.tipRows(`group ${k + 1}, input ${gl(b)}`, [
           { name: "measured θ + λw", value: ui.fmt(v, 4) }, { name: "true (Ch)", value: ui.fmt(g.Ch[b], 4) }, { name: "share h", value: ui.fmt(g.h[b], 3) }], "live input synapse: an equation")));
@@ -127,7 +127,7 @@ function measured(el, ex, th, B) {
         const yc = sc(th);
         svgEl("path", { d: `M${x + colW * .22},${yc}H${x + colW * .78}M${x + colW * .5},${yc}V${base}`, stroke: P.mute, "stroke-width": 1.2, "stroke-dasharray": null, fill: "none", opacity: .7 }, svg);
         hit.addEventListener("pointermove", ev => ui.showTip(ev.clientX, ev.clientY, ui.tipRows(`group ${k + 1}, input ${gl(b)}`, [
-          { name: "known only", value: `≤ θ = ${th}` }, { name: "true (Ch)", value: ui.fmt(g.Ch[b], 4) }], "synapse at the floor: a bound on a weighted average")));
+          { name: "known only", value: `≤ θ = ${th}` }, { name: "true (Ch)", value: ui.fmt(g.Ch[b], 4) }], "dormant synapse: a bound on a weighted average")));
       }
       hit.addEventListener("pointerleave", ui.hideTip);
       appendTop(svg, hit);
@@ -212,7 +212,7 @@ function pooling(ctx, d) {
       yrange: [0, niceUp(1.05 * Math.max(...E.hi, ...Nf.m))] });
     const t2 = ctx.slot("title2");
     const wish = d.controls.filter(c => c.name.startsWith("Wishart")).map(c => c[mode].null_frac);
-    if (t2) t2.innerHTML = `Pooling networks trained at ${nT} thresholds raises the independent equations from ${ui.fmt(R.m[0], 2)} (one threshold, on average) to ${R.m[R.m.length - 1]} of ${unknowns}. For these block-structured inputs the completion then comes within ${pct(E.m[E.m.length - 1])} of the truth; for random second moments the equations still miss ${pct(Math.min(...wish))} to ${pct(Math.max(...wish))} of it.`;
+    if (t2) t2.innerHTML = `Pooling networks trained at ${nT} thresholds raises the independent equations from about ${Math.round(R.m[0])} to ${R.m[R.m.length - 1]} of the ${unknowns} unknowns.`;
     // the nested sequence of completions
     const frames = d.frames[mode];
     filmHead.innerHTML = `Completions as thresholds are added (${mode === "all" ? `${nSeeds} networks` : "one network"} per threshold), next to the truth`;
@@ -230,7 +230,7 @@ function pooling(ctx, d) {
     // the same pooling for other second moments
     const rowsC = [{ name: "these inputs (above)", r: { rank: R.m[R.m.length - 1], rel_err: E.m[E.m.length - 1], null_frac: Nf.m[Nf.m.length - 1] } },
       ...d.controls.map((c, i) => ({ name: `(${i + 1}) ` + c.name.replace(/ \(rng \d+\)|, js seed \d+/, "").replace("structured + 0.05 x random symmetric", "these + a small random symmetric part").replace("Wishart, 12 dof", "random (Wishart, 12 degrees of freedom)"), r: c[mode] }))];
-    ctlBox.innerHTML = `<div class="hr-film-head">Everything pooled (${nT} thresholds, ${mode === "all" ? `${nSeeds} networks` : "one network"} each), for other second moments</div>
+    ctlBox.innerHTML = `<div class="hr-film-head">Everything pooled (${nT} thresholds, ${mode === "all" ? `${nSeeds} networks` : "one network"} each), for other second moments: for random ones the equations still miss ${pct(Math.min(...wish))} to ${pct(Math.max(...wish))} of $C$</div>
       <div class="table-scroll"><table class="data"><thead><tr><th>second moment</th><th class="num">independent equations</th><th class="num">share of $C$ missed</th><th class="num">completion error</th></tr></thead><tbody>`
       + rowsC.map(x => `<tr><td>${x.name}</td><td class="num">${x.r.rank} of ${unknowns}</td><td class="num">${pct(x.r.null_frac)}</td><td class="num">${pct(x.r.rel_err)}</td></tr>`).join("") + `</tbody></table></div>`;
     slot.append(ctlBox); ui.renderMath(ctlBox);
@@ -243,16 +243,16 @@ function pooling(ctx, d) {
 // ------------------------------------------------------------------------------ disclosure: the rule's line
 function linePlot(ctx, d) {
   const slot = ctx.slot("line"); if (!slot) return;
-  const live = d.line.filter(p => p.code === 2), pin = d.line.filter(p => p.code === 1);
+  const live = d.line.filter(p => p.code === 2), pin = d.line.filter(p => p.code === 4);
   const xs = d.line.map(p => p.x), xmin = Math.min(...xs), xmax = Math.max(...xs);
   lineChart(slot, { height: 300, xlabel: "measured second moment minus θ,  m − θ", ylabel: "λ × weight", xname: "m − θ",
     series: [
       { name: "the rule's fixed point, λw = [m − θ]₊", x: [xmin, 0, xmax], y: [0, 0, Math.max(xmax, 0)], color: P.fg, width: 1.2 },
-      { name: "resolved live synapse", x: live.map(p => p.x), y: live.map(p => p.y), points: true, r: 2.6, color: catColor(0) },
-      { name: "pinned synapse (at the floor)", x: pin.map(p => p.x), y: pin.map(p => p.y), points: true, r: 2.2, color: P.other },
+      { name: "live synapse", x: live.map(p => p.x), y: live.map(p => p.y), points: true, r: 2.6, color: catColor(0) },
+      { name: "dormant synapse (λw ≤ r)", x: pin.map(p => p.x), y: pin.map(p => p.y), points: true, r: 2.2, color: P.other },
     ] });
   const s = d.summary, note = ctx.slot("linenote");
-  if (note) note.innerHTML = `Every synapse of the ${d.config.thetas.length} networks with seed 0 (one per threshold), copies merged: ${ui.fmtInt(live.length)} resolved live synapses, largest distance from the line ${ui.fmt(s.line_live_max_dev, 2)}; ${ui.fmtInt(pin.length)} pinned synapses, all with $m - \\theta \\le$ ${ui.fmt(s.line_pinned_max_x, 2)}.`;
+  if (note) note.innerHTML = `Every synapse of the ${d.config.thetas.length} networks with seed 0 (one per threshold), copies merged, lost neurons left out: ${ui.fmtInt(live.length)} live synapses, largest distance from the line ${ui.fmt(s.line_live_max_dev, 2)}; ${ui.fmtInt(pin.length)} dormant synapses, all with $m - \\theta \\le$ ${ui.fmt(s.line_dormant_max_x, 2)}.`;
   if (note) ui.renderMath(note);
 }
 
@@ -260,7 +260,9 @@ function linePlot(ctx, d) {
 function oneHot(ctx, d) {
   const el = ctx.slot("onehot"); if (!el) return;
   const o = d.one_hot, errs = o.runs.map(r => r.max_err).filter(v => v != null), seen = new Set(o.runs.flatMap(r => r.symbols));
-  el.innerHTML = `Checked numerically: in ${o.runs.length} trained networks of ${o.N} neurons on ${o.p.length} symbols ($\\theta = ${o.theta}$), every live input synapse gave its $p_b$ to within ${ui.fmt(Math.max(...errs), 1)}; ${seen.size} of the ${o.p.length} symbols were read in at least one network.`;
+  const unread = new Set(o.runs.flatMap(r => r.unread)), bounds = o.runs.flatMap(r => Object.entries(r.dormant_bound).map(([k, v]) => ({ b: +k, v })));
+  const bTxt = [...unread].sort().map(b => `$p_{${b + 1}} = ${o.p[b]} \\le ${ui.fmt(Math.min(...bounds.filter(x => x.b === b).map(x => x.v)), 2)}$`).join(", ");
+  el.innerHTML = `Checked numerically: in ${o.runs.length} trained networks of ${o.N} neurons on ${o.p.length} symbols ($\\theta = ${o.theta}$), every live input synapse gave its $p_b$ to within ${ui.fmt(Math.max(...errs), 1)}, and ${seen.size} of the ${o.p.length} symbols were read in at least one network. Where a network did not read a symbol, its dormant synapses gave only upper bounds (tightest over the networks: ${bTxt}).`;
   ui.renderMath(el);
 }
 
@@ -269,12 +271,13 @@ function details1(ctx, d, ex) {
   const c = d.config, cc = c.C, k = ex.check;
   el.innerHTML = `<p>Inputs: ${c.B} synthetic zero-mean inputs (so the second moment is the covariance) in three branches of four, correlation
     ${cc.within.join(", ")} within the branches and ${cc.between} between them, variances log-normal (σ = 0.3, rescaled to mean 1).
-    Rule: the canonical rule of section 2 in mean field, $\\lambda = ${c.params.lam}$, Euler step ${c.params.dt}, floor ${ui.fmt(c.floors[0], 1)}; ${ex.N} neurons from a random start
+    Rule: the canonical rule of section 2 in mean field, $\\lambda = ${c.params.lam}$, Euler step ${c.params.dt}, no floor; ${ex.N} neurons from a random start
     (seed ${ex.seed}), run until the projected drift is below ${ui.fmt(c.target_drift, 1)} (this network: ${ui.fmtInt(ex.steps)} steps, drift ${ui.fmt(ex.residual, 2)}).
-    Synapses are classified as pinned / resolved live / unresolved (live tolerance ${ui.fmt(c.live_tol, 1)}); neurons with no resolved path to an input are left out.</p>
+    Synapses with $\\lambda w > r$ are live, the rest dormant; neurons with no live path to an input (lost) are left out. Every group here is isolated
+    (no live lateral synapse to another group), so each measures its own eigenpair (4).</p>
     <p>Independent equations: numerical rank of the matrix of measured combinations, each row scaled to unit length, counting singular values above
     ${ui.fmt(c.rank_rtol, 1)} of the largest (this network: ${k.n_eq} distinct equations, ${k.n_ineq} distinct bounds). Completion (6) solved with cvxpy (Clarabel), status “${k.status}”:
-    largest equality residual ${ui.fmt(k.eq_resid_abs, 2)} (drift bound ${ui.fmt(ex.residual, 2)}), largest violation of a pinned bound ${ui.fmt(k.ineq_viol, 2)} (negative: every bound holds),
+    largest equality residual ${ui.fmt(k.eq_resid_abs, 2)} (drift bound ${ui.fmt(ex.residual, 2)}), largest violation of a dormant bound ${ui.fmt(k.ineq_viol, 2)} (negative: every bound holds),
     smallest eigenvalue ${ui.fmt(k.min_eig, 2)}. The equations alone miss ${pct(ex.null_frac)} of $C$ (Frobenius norm).</p>
     <p>Two matrices, same weights: the panel computes $Ch$, the drift and the eigenvalues in your browser; the stability rates are the eigenvalues of the
     Jacobian of the rule for one neuron, by central differences.</p>
@@ -290,14 +293,15 @@ function details2(ctx, d) {
   }).join("; ");
   const nTxt = d.neurons_all.map(r => `N = ${r.N}: rank ${r.rank}, error ${pct(r.rel_err)}`).join("; ");
   el.innerHTML = `<p>Thresholds $\\theta$ = ${c.thetas[0]} to ${last(c.thetas)} in steps of ${ui.fmt(c.thetas[1] - c.thetas[0], 2)} (${c.thetas.length} values), seeds ${c.seeds[0]} to ${last(c.seeds)},
-    ${c.N} neurons, the same inputs and rule as the first figure, ${ui.fmtInt(s.networks)} trained networks in all (both floors), ${s.converged} below the drift target.
+    ${c.N} neurons, the same inputs and rule as the first figure, ${ui.fmtInt(s.networks)} trained networks in all (three drift targets), ${s.converged} below their target.
     For each number of thresholds, ${c.subsets} random sets of thresholds (all of them for the last point); the line is their mean, the band their range.
     “Share of $C$ the equations miss”: the norm of the part of $C$ orthogonal to every measured combination, over the norm of $C$; it is the error of the
     completion without the positivity and bound constraints.</p>
-    <p>Second floor (${ui.fmt(c.floors[1], 1)}), all thresholds and seeds: rank ${last(fr.all_floor2).rank}, error ${pct(last(fr.all_floor2).rel_err)}
-    (first floor: ${last(fr.all).rank}, ${pct(last(fr.all).rel_err)}). Every resolved group was a group of copies (largest spread within a group ${ui.fmt(s.max_group_spread_l1, 1)} in $L^1$)
-    whose $(c, h_S)$ matched the top eigenpair of $A_{SS}$ to ${ui.fmt(s.max_h_l1_err, 1)} in $h$ and ${ui.fmt(s.max_c_rel_err, 1)} relative in $c$ (${ui.fmtInt(s.groups)} groups).
-    ${s.unresolved_neurons} unresolved neurons in ${s.networks_with_unresolved} networks.</p>
+    <p>Drift target: the plotted networks stop at ${ui.fmt(c.target_drift, 1)}; with ${Object.keys(s.rank_all_alt).map(k => `${ui.fmt(+k, 1)}: rank ${s.rank_all_alt[k]}, error ${pct(s.rel_err_all_alt[k])}`).join("; ")}
+    (all thresholds and seeds; plotted: ${s.rank_all}, ${pct(s.rel_err_all)}). Over all ${ui.fmtInt(s.networks)} networks, every one of the ${ui.fmtInt(s.groups)} groups was a group of copies
+    (largest spread within a group ${ui.fmt(s.max_group_spread_l1, 1)} in $L^1$) and isolated (${ui.fmtInt(s.groups_isolated)} of ${ui.fmtInt(s.groups)}), with $h = w/a$ to ${ui.fmt(s.max_h_vs_w_over_a, 1)};
+    its $(c, h_S)$ matched the top eigenpair of $A_{SS}$ to ${ui.fmt(s.max_h_l1_err, 1)} in $h$ and ${ui.fmt(s.max_c_rel_err, 1)} relative in $c$.
+    At the plotted target, ${ui.fmtInt(s.lost_neurons)} lost neurons in ${s.networks_with_lost} of ${s.networks_main} networks.</p>
     <p>Other ways to get more equations. More seeds at one threshold (rank as seeds are added, 1 → 2 → 5 → 10): ${seedTxt}. More neurons (all thresholds,
     3 seeds each): ${nTxt}. Weights before convergence are not fixed points and are not used.</p>
     <p>How much rests on exact fixed points: relaxing every equality of the full pool to $|\\text{residual}| \\le \\tau$ gives completion errors
@@ -305,6 +309,6 @@ function details2(ctx, d) {
     ${d.precision.filter(x => x.pool === "one").map(x => `${x.tau == null ? "τ = r" : `τ = ${ui.fmt(x.tau, 1)}`}: ${pct(x.rel_err)}`).join(", ")} with one.
     Singular values of the full pool (${c.seeds.length} per threshold) above 10⁻², 10⁻⁴, 10⁻⁶, 10⁻⁸ of the largest: ${Object.values(last(d.curves.all).n_sv).map(v => v[0]).join(", ")}.</p>
     <p>Other second moments (table): the same pipeline, thresholds and seeds; “a small random symmetric part” adds 0.05 times a symmetric matrix
-    of standard normal entries (eigenvalues floored at 0.05); the random ones are <code>core.cov_wishart(12)</code> with seeds 1 and 2.</p>`;
+    of standard normal entries (eigenvalues raised to at least 0.05); the random ones are <code>core.cov_wishart(12)</code> with seeds 1 and 2.</p>`;
   ui.renderMath(el);
 }

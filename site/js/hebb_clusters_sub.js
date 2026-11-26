@@ -1,6 +1,6 @@
 // Part I, section "clusters", figure 1: a worked example of a principal submatrix. A = C − θ11ᵀ for four inputs; the
 // reader picks the set S of inputs a group keeps; the figure shows A_SS, its top eigenpair, and the three conditions
-// of a stable part (all-positive top eigenvector, positive eigenvalue, every input outside S below threshold).
+// of a candidate part (all-positive top eigenvector, positive eigenvalue, every input outside S below threshold).
 import * as ui from "./ui.js";
 import { P, colorOf, boundaryColor } from "./palette.js";
 import { EX, submatrix, subsets } from "./hebb_clusters_model.js";
@@ -119,8 +119,12 @@ export function mountSub(slot, ctx) {
       ui.h("li", {}, mk(q.ok.out), ui.h("span", { html: off.length === 0 && q.positive ? `<b>Nothing left outside.</b> $S$ holds every input, so there is no outside input to test.`
         : `<b>Every input outside $S$ below threshold.</b> ${q.positive ? `Largest $(Ah)_b$ off $S$: ${f3(worst)}${worst < 0 ? " < 0" : " > 0"}.` : "Not tested: without a mixture there is nothing to test."}` })));
     verdict.innerHTML = q.pass
-      ? `<b>$S = ${setTex(S)}$ passes.</b> An isolated group of identical neurons with mixture $h = ${vec(q.h)}$ and input weights $w_b = c\\,h_b/\\lambda$ is at rest, and it is a strict peak of the score $R_\\theta$ of the derivation below.`
-      : `<b>$S = ${setTex(S)}$ is rejected.</b> No stable group keeps exactly these inputs.`;
+      ? `<b>$S = ${setTex(S)}$ is a candidate.</b> An isolated group of copies with mixture $h = ${vec(q.h)}$ and input weights $w_b = c\\,h_b/\\lambda$ is at rest, and $h$ is a strict peak of the one-group score $R_\\theta$ of the derivations below. Whether training reaches it is a separate, empirical question.`
+      : `<b>$S = ${setTex(S)}$ is not a candidate.</b> ` + (
+        !q.ok.c ? `No group can rest on exactly these inputs: its input weights would add up to $c/\\lambda \\le 0$.`
+        : !q.ok.pos ? `The top eigenvector is not a mixture. An isolated group on these inputs could rest only on a positive eigenvector that is not the top one, and that is not a peak of $R_\\theta$.`
+        : !q.ok.out ? `An isolated group with this mixture is not at rest: an input outside $S$ has positive drive, so its synapse would grow.`
+        : `The top eigenvalue is repeated, so $h$ is not a strict peak of $R_\\theta$.`);
     ui.renderMath(slot);
   }
   tally.innerHTML = `Of the ${all.length} choices of $S$, ${passing.length} pass: ` +

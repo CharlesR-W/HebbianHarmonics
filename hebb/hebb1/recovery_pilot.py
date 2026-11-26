@@ -4,16 +4,18 @@ uv run --with modal python -m modal run hebb/hebb1/recovery_modal.py
 or locally (same output; WORKERS processes, default all cores; tens of minutes on a 4-core machine):
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --with cvxpy python -m hebb.hebb1.recovery_pilot
 
-Canonical rule (core.canonical_params: rect, unit gains, projected floor), mean field, zero-mean synthetic inputs, so
-C is both the covariance and the second moment. C is held fixed; networks are trained from random starts at several
-known theta and seeds. Only converged final weights are used (no transients). From each network:
-  resolved live input synapse  (C h_i)_b    = theta + lam w_ib   (to within the drift bound r)
-  resolved live lateral        h_i^T C h_j  = theta + lam w_ij
-  pinned synapse               same moment <= theta + lam f + r
-Synapses of unresolved neurons (no resolved path to an input) are left out; unresolved synapses are left out.
+Canonical rule at zero floor (core.canonical_params: rect, unit gains, wmin = 0), mean field, zero-mean synthetic
+inputs, so C is both the covariance and the second moment. C is held fixed; networks are trained from random starts at
+several known theta and seeds until the projected drift is below r. Only those final weights are used (no transients).
+With core.classify_synapses at drift bound r, from each network:
+  live input synapse (lam w > r)    |(C h_i)_b - theta - lam w_ib| <= r
+  live lateral synapse              |h_i^T C h_j - theta - lam w_ij| <= r
+  dormant synapse (lam w <= r)      same moment <= theta + lam w + r
+Synapses that touch a lost neuron (no live path to an input) are left out.
 Unknowns: the B(B+1)/2 entries of the symmetric C, in the orthonormal basis of Sym(B) (so Euclidean = Frobenius).
-Completion: the minimum-Frobenius-norm C that satisfies every equality (to within r), every pinned inequality and
-C >= 0 (convex; solved with cvxpy/Clarabel). Writes site/data/hebb/recovery/pilot.json.
+Completion: the C >= 0 of least squared Frobenius norm inside those slabs and bounds (convex; cvxpy/Clarabel).
+Sensitivity: the full pools are repeated with the drift target 100 times looser and 100 times tighter.
+Writes site/data/hebb/recovery/pilot.json.
 """
 from dataclasses import replace
 import json
@@ -29,7 +31,8 @@ from hebb import core
 
 OUT = Path(__file__).resolve().parents[2] / 'site/data/hebb/recovery/pilot.json'
 BASE = core.canonical_params()
-FLOORS = (BASE.wmin, 100 * BASE.wmin)
+RES_ALT = (1e-7, 1e-11)                                     # sensitivity: drift targets
+RESES = (1e-9, *RES_ALT)
 N, B = 40, 12
 THETAS = [round(0.05 * k, 2) for k in range(1, 25)]          # 0.05 .. 1.20
 SEEDS = list(range(10))
@@ -72,24 +75,24 @@ def row(M):
     return np.where(IU == JU, M[IU, JU], (M[IU, JU] + M[JU, IU]) / np.sqrt(2))
 
 
-def solve(state, C, P):
+def solve(state, C, P, target=RES):
     a, b, mi, mb = state
-    limit = round(MAX_TIME / P.dt); r = np.inf
+    limit = round(MAX_TIME / P.dt); r = np.inf; H = None
     for n in range(1, limit + 1):
-        a, b, _ = core.step(a, b, mi, mb, C, P)
+        a, b, H = core.step(a, b, mi, mb, C, P, previous_H=H)
         if n % CHECK_EVERY == 0 or n == limit:
             r = core.stationarity(a, b, mi, mb, C, P)['r']
-            if r < RES:
+            if r < target:
                 break
-    return (a, b, mi, mb), n, r
+    return (a, b, mi, mb), n, r, H
 
 
-def train(C, theta, seed, floor=BASE.wmin, n_neurons=N):
-    P = replace(BASE, theta=theta, wmin=floor)
-    (a, b, mi, mb), n, r = solve(core.create_state(n_neurons, B, seed=seed), C, P)
-    H = core.harmonic(a, b)
-    cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL)
-    bad = set(cls['unresolved_neurons'])
+def train(C, theta, seed, res=RES, n_neurons=N):
+    P = replace(BASE, theta=theta)
+    (a, b, mi, mb), n, r, H0 = solve(core.create_state(n_neurons, B, seed=seed), C, P, res)
+    cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL, previous_H=H0)
+    H = cls['H']
+    bad = set(cls['lost_neurons'])
     keep = np.array([i not in bad for i in range(n_neurons)])
     eq_rows, eq_y, in_rows, in_z, line = [], [], [], [], []
     for i in range(n_neurons):
@@ -100,19 +103,19 @@ def train(C, theta, seed, floor=BASE.wmin, n_neurons=N):
             M = np.zeros((B, B)); M[bb] = H[i]
             if code == 2:
                 eq_rows.append(row(M)); eq_y.append(theta + P.lam * b[i, bb])
-            elif code == 1:
-                in_rows.append(row(M)); in_z.append(theta + P.lam * floor + r)
-            if code in (1, 2):
+            elif code == 4:
+                in_rows.append(row(M)); in_z.append(theta + P.lam * b[i, bb] + r)
+            if code in (2, 4):
                 line.append((m - theta, P.lam * b[i, bb], int(code), 0))
         for j in range(i + 1, n_neurons):
             code = cls['ii'][i, j]
-            if not keep[j] or code not in (1, 2):
+            if not keep[j] or code not in (2, 4):
                 continue
             m = float(H[i] @ C @ H[j]); M = np.outer(H[i], H[j])
             if code == 2:
                 eq_rows.append(row(M)); eq_y.append(theta + P.lam * a[i, j])
             else:
-                in_rows.append(row(M)); in_z.append(theta + P.lam * floor + r)
+                in_rows.append(row(M)); in_z.append(theta + P.lam * a[i, j] + r)
             line.append((m - theta, P.lam * a[i, j], int(code), 1))
     # groups of resolved neurons (embedding clusters), their measured eigenpair and the true one
     groups = []
@@ -121,9 +124,13 @@ def train(C, theta, seed, floor=BASE.wmin, n_neurons=N):
         for k in np.unique(lab):
             mem = idx[lab == k]; h = H[mem].mean(0); S = np.flatnonzero((cls['ib'][mem] == 2).any(0))
             c_meas = float(P.lam * b[mem].sum(1).mean())
+            others = np.setdiff1d(idx, mem)       # isolated: no live lateral synapse to another resolved group
+            isolated = not (cls['ii'][np.ix_(mem, others)] == 2).any() if len(others) else True
             A = C[np.ix_(S, S)] - theta
             ev, V = np.linalg.eigh(A); v = V[:, -1] * np.sign(V[:, -1].sum()); v = v / v.sum()
             groups.append(dict(n=int(len(mem)), members=mem.tolist(), S=S.tolist(), h=h.tolist(), c=c_meas,
+                               w=b[mem].mean(0).tolist(), isolated=bool(isolated),
+                               h_eq_w_over_a=float(np.abs(h - b[mem].mean(0) / b[mem].mean(0).sum()).sum()),
                                c_true_top=float(ev[-1]), h_true_top=v.tolist(),
                                h_l1_err=float(np.abs(h[S] - v).sum()), c_rel_err=float(abs(c_meas - ev[-1]) / ev[-1]),
                                spread_l1=float(np.abs(H[mem] - h).sum(1).max()),
@@ -132,8 +139,8 @@ def train(C, theta, seed, floor=BASE.wmin, n_neurons=N):
     eq_rows, eq_y = np.array(eq_rows).reshape(-1, P_DIM), np.array(eq_y)
     in_rows, in_z = np.array(in_rows).reshape(-1, P_DIM), np.array(in_z)
     i, j = dedupe(eq_rows, eq_y), dedupe(in_rows, in_z)     # copies repeat the same equation
-    return dict(theta=theta, seed=seed, floor=floor, n_neurons=n_neurons, steps=n, residual=float(r),
-                converged=bool(r < RES), n_unresolved=len(bad), n_eq_raw=len(eq_y), n_in_raw=len(in_z),
+    return dict(theta=theta, seed=seed, res=res, n_neurons=n_neurons, steps=n, residual=float(r),
+                converged=bool(r < res), n_unresolved=len(bad), n_eq_raw=len(eq_y), n_in_raw=len(in_z),
                 eq_rows=eq_rows[i], eq_y=eq_y[i], eq_tol=float(r),
                 in_rows=in_rows[j], in_z=in_z[j], line=line, groups=groups,
                 H=H, Wib=b, Wii=a, keep=keep, cls=cls)
@@ -233,20 +240,27 @@ def counterexample():
 
 
 def one_hot_check():
-    """One-hot features on 6 symbols: C = diag(p). Every resolved group sits on one symbol; p_b = theta + lam w_b."""
+    """One-hot features on 6 symbols: C = diag(p) (not centred). A live input synapse gives p_b = (theta + lam w_ib)/h_ib.
+    p sums to one, so B - 1 numbers are free: one unread symbol follows from normalisation; for every unread symbol we
+    also record the weakest-to-tightest dormant bound p_b <= min_i (theta + lam w_ib + r) / h_ib."""
     p = np.array([0.3, 0.22, 0.18, 0.14, 0.1, 0.06]); C = np.diag(p); th = 0.08; Bh = len(p)
     rows = []
     for seed in range(5):
         P = replace(BASE, theta=th)
-        (a, b, mi, mb), n, r = solve(core.create_state(30, Bh, seed=seed), C, P)
-        H = core.harmonic(a, b); cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL)
+        (a, b, mi, mb), n, r, H0 = solve(core.create_state(30, Bh, seed=seed), C, P)
+        cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL, previous_H=H0); H = cls['H']
         live = np.argwhere(cls['ib'] == 2)
         est = {}
         for i, bb in live:
             est.setdefault(int(bb), []).append((th + P.lam * b[i, bb]) / H[i, bb])
+        unread = [x for x in range(Bh) if x not in est]
+        ok = np.isfinite(H).all(1)
+        bound = {x: float(np.min((th + P.lam * b[ok, x] + r) / np.maximum(H[ok, x], 1e-300))) for x in unread}
         rows.append(dict(seed=seed, residual=float(r), max_support=int((cls['ib'] == 2).sum(1).max()),
                          symbols=sorted(est), p_hat={k: float(np.mean(v)) for k, v in est.items()},
-                         max_err=float(max(abs(np.mean(v) - p[k]) for k, v in est.items())) if est else None))
+                         max_err=float(max(abs(np.mean(v) - p[k]) for k, v in est.items())) if est else None,
+                         unread=unread, dormant_bound=bound,
+                         from_normalisation=(float(1 - sum(np.mean(v) for v in est.values())) if len(unread) == 1 else None)))
     return dict(p=p.tolist(), theta=th, N=30, runs=rows)
 
 
@@ -254,13 +268,13 @@ _UNITS, _C = {}, None
 
 
 def _train_task(args):
-    th, seed, floor, n_neu = args
-    return args, train(_C, th, seed, floor, n_neu)
+    th, seed, res, n_neu = args
+    return args, train(_C, th, seed, res, n_neu)
 
 
 def _pool_task(args):
-    floor, ths, seeds, with_completion = args
-    return pool_metrics([_UNITS[(floor, t, s, N)] for t in ths for s in seeds], _C, with_completion)
+    res, ths, seeds, with_completion = args
+    return pool_metrics([_UNITS[(res, t, s, N)] for t in ths for s in seeds], _C, with_completion)
 
 
 def pmap(fn, items):
@@ -295,13 +309,13 @@ def main():
     global _C
     t0 = time.time()
     C, cdesc = true_C(); _C = C
-    tasks = [(th, s, fl, N) for fl in FLOORS for th in THETAS for s in SEEDS]
-    tasks += [(th, s, FLOORS[0], n) for n in (10, 20, 80) for th in THETAS for s in (0, 1, 2)]
+    tasks = [(th, s, fl, N) for fl in RESES for th in THETAS for s in SEEDS]
+    tasks += [(th, s, RES, n) for n in (10, 20, 80) for th in THETAS for s in (0, 1, 2)]
     for (th, s, fl, n), u in pmap(_train_task, tasks):
         _UNITS[(fl, th, s, n)] = u
     print(f'trained {len(tasks)} networks on {WORKERS} workers ({time.time() - t0:.0f}s)', flush=True)
     units = {(fl, th, s): u for (fl, th, s, n), u in _UNITS.items() if n == N}
-    f0 = FLOORS[0]
+    f0 = RES
     rng = np.random.default_rng(0)
 
     # 1. pooling thresholds: one network per threshold (seed 0) and all seeds per threshold
@@ -311,12 +325,12 @@ def main():
             subsets = [THETAS] if k == len(THETAS) else [sorted(rng.choice(THETAS, k, replace=False).tolist())
                                                          for _ in range(SUBSETS)]
             jobs += [(label, k, (f0, sub, seeds, True)) for sub in subsets]
-    # 2. nested sequence for the frames (thresholds spread out first), both pool kinds, both floors
+    # 2. nested sequence for the frames (thresholds spread out first), both pool kinds, every drift target
     order = [0.4, 0.8, 0.2, 1.0, 0.6, 0.1, 0.3, 0.5, 0.7, 0.9, 1.1]
     order += [t for t in THETAS if t not in order]
     KS = (1, 2, 3, 5, 8, 12, len(THETAS))
     for label, seeds in (('one', [0]), ('all', SEEDS)):
-        for fl in FLOORS:
+        for fl in RESES:
             jobs += [(('frame', label, fl), k, (fl, order[:k], seeds, True)) for k in KS]
     # 3. pooling seeds at one threshold, and more neurons
     for th in (0.25, 0.4, 0.6):
@@ -338,14 +352,14 @@ def main():
         print(label, [(r['k'], max(r['rank']), round(float(np.mean(r['rel_err'])), 3)) for r in rows], flush=True)
     frames = {}
     for label in ('one', 'all'):
-        for fl in FLOORS:
+        for fl in RESES:
             fr = []
             for (lb, k, _), m in zip(jobs, res):
                 if lb == ('frame', label, fl):
                     fr.append(dict(k=k, thetas=order[:k], rank=m['rank'], rel_err=m['rel_err'],
                                    null_frac=m['null_frac'], sv=m['sv'], check=m['check'],
                                    C_hat=np.round(m['C_hat'], 5).tolist() if fl == f0 else None))
-            frames[label if fl == f0 else label + '_floor2'] = fr
+            frames[label if fl == f0 else f'{label}_res{fl:g}'] = fr
     seeds_curve = [dict(theta=lb[1], seeds=k, rank=m['rank'], null_frac=m['null_frac'])
                    for (lb, k, _), m in zip(jobs, res) if lb[0] == 'seeds']
     neurons = []
@@ -386,13 +400,14 @@ def main():
                                   status=chk['status']))
     print('seeds', seeds_curve, '\nneurons', neurons, neurons_all, flush=True)
 
-    # 4. per-group eigenpairs, every network at both floors
+    # 4. per-group eigenpairs, every network at every drift target
     group_rows = []
-    for (floor, th, seed), u in units.items():
+    for (res, th, seed), u in units.items():
         for g in u['groups']:
-            group_rows.append(dict(floor=floor, theta=th, seed=seed, S=g['S'], n=g['n'], c=g['c'],
+            group_rows.append(dict(res=res, theta=th, seed=seed, S=g['S'], n=g['n'], c=g['c'],
                                    c_true=g['c_true_top'], h_l1_err=g['h_l1_err'], c_rel_err=g['c_rel_err'],
-                                   spread_l1=g['spread_l1'], offsupport_max=g['offsupport_max']))
+                                   spread_l1=g['spread_l1'], offsupport_max=g['offsupport_max'],
+                                   isolated=g['isolated'], h_eq_w_over_a=g['h_eq_w_over_a']))
 
     # 5. example networks (figure 1), seed EXAMPLE['seed'] at a few thresholds
     examples = []
@@ -409,7 +424,8 @@ def main():
                        n_unresolved=ex['n_unresolved'], order=order_n,
                        Wib=np.round(ex['Wib'], 6).tolist(), Wii=np.round(ex['Wii'], 6).tolist(),
                        H=np.round(ex['H'], 6).tolist(), live_ib=live_ib, live_ii=live_ii,
-                       groups=[dict(S=g['S'], n=g['n'], members=g['members'], h=g['h'], c=g['c'],
+                       groups=[dict(S=g['S'], n=g['n'], members=g['members'], h=g['h'], c=g['c'], w=g['w'],
+                                    isolated=g['isolated'],
                                     c_true=g['c_true_top'], h_true=g['h_true_top'],
                                     Ch=(C @ np.array(g['h'])).tolist()) for g in grp],
                        n_eq_rows=int(len(ex['eq_y'])), n_in_rows=int(len(ex['in_z'])),
@@ -424,27 +440,31 @@ def main():
         line += [dict(theta=th, x=x, y=yv, code=c, lateral=kind) for x, yv, c, kind in sorted(pts)]
     raw = [q for th in THETAS for q in units[(f0, th, 0)]['line']]          # unrounded, for the stated deviations
     lin = np.array([[x, yv] for x, yv, c, _ in raw if c == 2]).reshape(-1, 2)
-    pin = np.array([[x, yv] for x, yv, c, _ in raw if c == 1]).reshape(-1, 2)
+    pin = np.array([[x, yv] for x, yv, c, _ in raw if c == 4]).reshape(-1, 2)
 
     allu = list(units.values())
     summary = dict(
         networks=len(allu), converged=sum(u['converged'] for u in allu),
         max_residual=max(u['residual'] for u in allu),
-        unresolved_neurons=sum(u['n_unresolved'] for u in allu),
-        networks_with_unresolved=sum(u['n_unresolved'] > 0 for u in allu),
+        lost_neurons=sum(u['n_unresolved'] for u in allu if u['res'] == f0),
+        networks_with_lost=sum(u['n_unresolved'] > 0 for u in allu if u['res'] == f0),
+        networks_main=sum(u['res'] == f0 for u in allu),
         groups=len(group_rows), max_group_spread_l1=max(g['spread_l1'] for g in group_rows),
         max_h_l1_err=max(g['h_l1_err'] for g in group_rows), max_c_rel_err=max(g['c_rel_err'] for g in group_rows),
         max_offsupport=_mxs(g['offsupport_max'] for g in group_rows),
         rank_one_theta_max=max(curves['all'][0]['rank']),
-        rank_all=frames['all'][-1]['rank'], rank_all_floor2=frames['all_floor2'][-1]['rank'],
-        rel_err_all=frames['all'][-1]['rel_err'], rel_err_all_floor2=frames['all_floor2'][-1]['rel_err'],
+        rank_all=frames['all'][-1]['rank'], rank_all_alt={f'{x:g}': frames[f'all_res{x:g}'][-1]['rank'] for x in RES_ALT},
+        rel_err_all=frames['all'][-1]['rel_err'], rel_err_all_alt={f'{x:g}': frames[f'all_res{x:g}'][-1]['rel_err'] for x in RES_ALT},
         line_live_max_dev=float(np.abs(lin[:, 1] - lin[:, 0]).max()) if len(lin) else None,
-        line_pinned_max_x=float(pin[:, 0].max()) if len(pin) else None,
-        supports=sorted({tuple(g['S']) for g in group_rows if g['floor'] == f0}),
+        line_dormant_max_x=float(pin[:, 0].max()) if len(pin) else None,
+        line_dormant_max_excess=float((pin[:, 0] - pin[:, 1]).max()) if len(pin) else None,
+        groups_isolated=sum(g['isolated'] for g in group_rows),
+        max_h_vs_w_over_a=max(g['h_eq_w_over_a'] for g in group_rows if g['isolated']),
+        supports=sorted({tuple(g['S']) for g in group_rows if g['res'] == f0}),
     )
     summary['supports'] = [list(s) for s in summary['supports']]
     out = dict(config=dict(script='hebb/hebb1/recovery_pilot.py', params=dict(rule=BASE.rule, lam=BASE.lam,
-               eta=BASE.eta, gamma=BASE.gamma, dt=BASE.dt), floors=FLOORS, N=N, B=B, thetas=THETAS, seeds=SEEDS,
+               eta=BASE.eta, gamma=BASE.gamma, dt=BASE.dt), residual_targets=RESES, N=N, B=B, thetas=THETAS, seeds=SEEDS,
                target_drift=RES, max_time=MAX_TIME, live_tol=LIVE_TOL, rank_rtol=RANK_RTOL, subsets=SUBSETS,
                rng='core.create_state (mulberry32), p=1, ii_scale=0, ib_scale=0.2', C=cdesc,
                completion='argmin ||C||_F s.t. |equality residual| <= r, pinned inequalities, C PSD (cvxpy, Clarabel)'),

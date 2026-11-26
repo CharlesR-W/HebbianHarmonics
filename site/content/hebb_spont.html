@@ -1,42 +1,46 @@
 <h2>Spontaneous activity</h2>
 
-<p class="lede">Train a network to a fixed point, freeze its weights, silence the inputs and give every neuron its own
-independent noise. The activity at rest keeps which neurons belong together and little else: different groups stop
-covarying altogether, and two members of one group share only a fraction $1/(1+m)$ of their fluctuations, where $m$ is
-the effective number of inputs the group listens to.</p>
+<p class="lede">Train a network, freeze its weights, silence the inputs and give every neuron its own noise. At any
+fixed point the inverse of the resting covariance is the thresholded driven second moment; in an isolated group of
+copies, which every group in these runs was, two members share only $1/(1+m)$ of their fluctuations, with $m$ the
+effective number of inputs the group listens to, and different groups do not covary at all.</p>
 
 <figure class="fig wide card" id="hebb-spont-fig-corr">
-  <div class="fig-title">At rest the groups are still there, but paler, and the correlations between groups vanish</div>
+  <div class="fig-title">In the trained networks the groups are still there at rest, but paler, and the correlations
+  between groups vanish</div>
   <div class="fig-sub">Pick a trained network. Hover a cell for the pair.</div>
   <div data-slot="hebb-spont-corr" class="hs-corr-slot"><p class="hs-loading">Loading the trained networks…</p></div>
   <figcaption>Correlation between every pair of neurons, sorted by group (coloured bands), with the inputs on (left) and
-  at rest (right), on one colour scale. Copies are perfectly correlated when driven; at rest a group keeps only
-  $1/(1+m)$, and different groups are uncorrelated whatever they did when driven.</figcaption>
+  at rest (right), on one colour scale. Copies are perfectly correlated when driven; at rest each group, being an
+  isolated group of copies, keeps only $1/(1+m)$, and is uncorrelated with the others whatever they did when
+  driven.</figcaption>
   <details class="fig-details"><summary>Details</summary>
     <div data-slot="hebb-spont-details1"><p>Loading…</p></div>
   </details>
 </figure>
 
-<p>What carries over exactly is the inverse. Off the diagonal, the spontaneous covariance's inverse is the thresholded
-second moment with the inputs on,
-$-\lambda T\,\big(C^{\mathrm{sp}}\big)^{-1}_{ij} = [\,\mathbb E(u_i u_j) - \theta\,]_+$
-(<a href="#hebb/hebb-spont-eq-prec">equation 3</a> of the derivation below); <span data-slot="hebb-spont-ident">in the
+<p>What carries over exactly, at every fixed point, is the inverse: off the diagonal,
+$-\lambda T\,\big(C^{\mathrm{sp}}\big)^{-1}_{ij} = [\,\mathbb E(u_i u_j) - \theta\,]_+$ with the second moment
+taken with the inputs on (<a href="#hebb/hebb-spont-eq-prec">equation 3</a> below); <span data-slot="hebb-spont-ident">in the
 trained networks the two sides agree.</span></p>
 
 <figure class="fig wide card" id="hebb-spont-fig-m">
-  <div class="fig-title">Two members of a group share at most half their fluctuations at rest: the correlation is
-  $1/(1+m)$</div>
+  <div class="fig-title">Two members of an isolated group of copies have correlation $1/(1+m)$ at rest, never more
+  than one half</div>
   <div class="fig-sub">Hover a dot for its group.</div>
   <div data-slot="hebb-spont-m" class="hs-m-slot"><p class="hs-loading">Loading…</p></div>
-  <figcaption>Each dot is one group of two or more copies in a trained network: the correlation between two of its
-  members at rest, against the effective number $m = 1/|h|^2$ of inputs in its mixture $h$. The line is $1/(1+m)$,
-  derived below for an isolated group of copies; a group on a single input reaches one half.</figcaption>
+  <figcaption>Each dot is one group with two or more members in a trained network (every one was an isolated group
+  of copies): the correlation between two members at rest, against the effective number $m = 1/|h|^2$ of inputs in
+  its mixture $h$. The line is $1/(1+m)$, derived below; a group on a single input reaches one half.</figcaption>
   <details class="fig-details"><summary>Details</summary>
     <div data-slot="hebb-spont-details2"><p>Loading…</p></div>
   </details>
 </figure>
 
-<p data-slot="hebb-spont-loud">How loud a group is at rest is not a replay of how loud it is when driven either.</p>
+<p>Loudness is not replayed either: at rest a group's mean has variance $T\lambda/(nc)$, while driven each member's
+second moment is $\theta + c/m$ (<a href="#hebb/hebb-spont-eq-loud">equation 7</a>). At equal $m$ and $n$ the group
+louder when driven is the quieter at rest, and the size $n$, which depends on the random start, matters only at
+rest.</p>
 
 <details class="more" id="hebb-spont-more-traces"><summary>Activity over time: driven, a group moves as one; at rest, its
 members only loosely follow each other</summary>
@@ -55,19 +59,21 @@ members only loosely follow each other</summary>
 
 <details class="deriv" id="hebb-spont-deriv">
   <summary>From the input statistics to the spontaneous covariance</summary>
-  <p><strong>The spontaneous state.</strong> Take a network at a fixed point of the rule with no floor, complete
-  potential wiring (sections 2 and 3), and keep only the neurons with a path of positive weights to some input (any
-  other neuron has no defined voltage). Freeze the weights, hold every input at $g = 0$, and give each neuron an
-  independent white-noise current of the same strength $T$:</p>
+  <p><strong>The spontaneous state.</strong> Take a network at a fixed point of the rule with complete potential
+  wiring (sections 2 and 3), and keep only the neurons with a path of positive weights to some input, so that the
+  network is grounded (any other neuron has no defined voltage, and noise would make it diffuse without bound). Freeze
+  the weights, hold every input at $g = 0$, and give each neuron an independent white-noise current of the same
+  strength $T > 0$:</p>
   <div class="eq" id="hebb-spont-eq-sde" data-num="1">$$\tau\, du = -K u\, dt + \sqrt{2T\tau}\; dW, \qquad
-  K_{ii} = \sum_j w_{ij} + \sum_b w_{ib}, \quad K_{ij} = -w_{ij}\ (i \ne j).$$</div>
+  K_{ii} = \sum_{j \ne i} w_{ij} + \sum_b w_{ib}, \quad K_{ij} = -w_{ij}\ (i \ne j).$$</div>
   <p>$K = L_{II}$ is the interior block of the network's Laplacian (section 1). With the inputs on, the drift would be
   $-(Ku - W_{IB}\, g)$, which vanishes at $u = Hg$, $H = K^{-1} W_{IB}$: the noise-free relaxation to the voltages of
   section 1. Each neuron is grounded through its input synapses, so $K$ is symmetric and positive definite.</p>
 
-  <p><strong>Its covariance.</strong> By Itô's rule, $C(t) = \mathbb E[u u^\top]$ obeys
-  $\tau \dot C = -(KC + CK) + 2T I$. The map $C \mapsto KC + CK$ has eigenvalues $\kappa_i + \kappa_j > 0$ (the
-  $\kappa$ are the eigenvalues of $K$), so the stationary covariance is unique, and $C = TK^{-1}$ solves it:</p>
+  <p><strong>Its covariance.</strong> By Itô's rule, the neurons' second moment $S_u(t) = \mathbb E[u u^\top]$ obeys
+  $\tau \dot S_u = -(KS_u + S_uK) + 2T I$. The map $S \mapsto KS + SK$ has eigenvalues $\kappa_i + \kappa_j > 0$ (the
+  $\kappa$ are the eigenvalues of $K$), so the stationary solution is unique, and $S_u = TK^{-1}$ solves it. The mean
+  decays to zero, so this is the stationary covariance:</p>
   <div class="eq" id="hebb-spont-eq-cov" data-num="2">$$C^{\mathrm{sp}} = T\, K^{-1} .$$</div>
   <p>Equivalently, $u$ has the Gibbs density $\propto \exp(-u^\top K u / 2T)$ of the network's energy at $g = 0$. $T$
   has the units of a conductance times a voltage squared; it sets the overall loudness, and no correlation depends on
@@ -82,13 +88,15 @@ members only loosely follow each other</summary>
   <p>Sign: the off-diagonal entries of the inverse are never positive, and are negative exactly on live synapses. Units:
   both sides are a rate of change of a weight (the rule's unit gain turns a second moment above threshold into weight
   per unit time). The diagonal is determined the same way,
-  $\lambda T\, (C^{\mathrm{sp}})^{-1}_{ii} = \sum_j [(HCH^\top)_{ij} - \theta]_+ + \sum_b [(Ch_i)_b - \theta]_+$, so
+  $\lambda T\, (C^{\mathrm{sp}})^{-1}_{ii} = \sum_{j \ne i} [(HCH^\top)_{ij} - \theta]_+ + \sum_b [(Ch_i)_b - \theta]_+$, so
   the evoked statistics above threshold fix the whole inverse; the spontaneous covariance itself is the inverse of that
   matrix, not the thresholded second moment. For inputs with a non-zero mean the same holds with the uncentred
   $C = \Sigma_g + \mu\mu^\top$.</p>
 
-  <p><strong>A group of copies.</strong> Assume further that $n \ge 2$ neurons are copies with a common mixture $h$ and
-  no live synapse to any neuron outside the group (an <em>isolated</em> group). All copies sit at the same voltage, so
+  <p><strong>An isolated group of copies.</strong> Assume further that $n \ge 2$ neurons are copies with a common
+  mixture $h$ and no live synapse to any neuron outside the group (an <em>isolated</em> group). Not every group of
+  copies at a fixed point is isolated, and for one that is not, (4) to (7) below fail; in the runs on this page every
+  group was isolated (figure Details). All copies sit at the same voltage, so
   no current flows between them, and Kirchhoff's law (section 1) makes each copy's voltage the average of its inputs
   weighted by its input synapses: $w_{ib} = a\, h_b$, with $a = \sum_b w_{ib}$. Using $\mathbf 1^\top h = 1$, the input synapses give $\lambda a h_b = [(Ah)_b]_+$ with
   $A = C - \theta\mathbf 1\mathbf 1^\top$, i.e. $A_{SS} h_S = c\, h_S$ with $c = \lambda a$ on the group's inputs $S$
@@ -101,23 +109,27 @@ members only loosely follow each other</summary>
   \mathbf 1^\top\Big),$$</div>
   <p>so two members have variance $T(a+w)/\big(a(a+nw)\big)$, covariance $Tw/\big(a(a+nw)\big)$, and correlation</p>
   <div class="eq" id="hebb-spont-eq-r" data-num="6">$$r = \frac{w}{a + w} = \frac{1}{1 + m} \le \frac12 .$$</div>
-  <p>It depends neither on the group's size $n$, nor on $\theta$, nor on $c$. With the inputs on, the same two copies
-  have correlation 1. Isolated groups are not joined by any synapse, so $K$, and with it $C^{\mathrm{sp}}$, is block
-  diagonal: at rest different groups are uncorrelated, while with the inputs on they covary by $h_r^\top C h_s$, which
-  the fixed point only bounds by $\theta$.</p>
+  <p>Given $h$, it depends neither on the group's size $n$ nor on $c$; $\theta$ enters only through the mixture $h$,
+  and hence $m$, that the group settles on. With the inputs on, the same two copies have correlation 1 (their second
+  moment $\theta + c/m$ is positive for $\theta \ge 0$). Isolated groups are not joined by any synapse, so $K$, and
+  with it $C^{\mathrm{sp}}$, is block diagonal: at rest different isolated groups are uncorrelated, while with the
+  inputs on their second moment is $h_r^\top C h_s$, which the fixed point only bounds by $\theta$.</p>
 
   <p><strong>Loudness.</strong> On the group $K\mathbf 1 = a\mathbf 1$, so the group's mean activity
   $\bar u = \frac1n \sum_{i \in \text{group}} u_i$ and each member have, at rest,</p>
   <div class="eq" id="hebb-spont-eq-loud" data-num="7">$$\operatorname{Var}(\bar u) = \frac{T}{na} = \frac{T\lambda}{nc},
   \qquad \operatorname{Var}(u_i) = \frac{T\lambda\,(m+1)}{c\,(m+n)},$$</div>
   <p>while with the inputs on $\mathbb E(u_i^2) = h^\top C h = \theta + c/m$.</p>
-  <p>A larger eigenvalue $c$ makes a group louder when driven and quieter at rest, and the group's size $n$, which the
+  <p>At fixed $m$ and $n$, a larger eigenvalue $c$ makes a group louder when driven and quieter at rest; for the mean,
+  fixed $n$ suffices. Without those held fixed there is no such ordering: with $n = 2$, $(c, m) = (1.05, 2)$ is quieter
+  when driven than $(1, 1)$ but louder at rest ($5T\lambda/7$ against $2T\lambda/3$). The group's size $n$, which the
   fixed point leaves free (it depends on the start), enters only at rest.</p>
 
-  <p><strong>Hypotheses.</strong> Equations (1) and (2) hold for any frozen weights, (3) at any fixed point without a
-  floor; (4) to (7)
-  need an isolated group of exact copies and the unit gains of Part I (with a lateral learning rate different from the
-  input one, $w/a$ and hence $r$ change). A simulation keeps every weight at least at a small floor $f$, which joins
-  every pair of neurons by $f$; the figures use the network without those floor weights, and the Details report how
-  little the floor changes.</p>
+  <p><strong>Hypotheses.</strong> Equations (1) and (2) hold for any frozen weights that ground every neuron, with
+  $T > 0$; (3) at any fixed point; (4) to (7) need an isolated group of exact copies and the unit gains of Part I (with
+  a different gain on potentiation relative to decay for lateral synapses, $w/a$ and hence $r$ change). A simulation
+  stops after a finite time with every weight drifting by less than a small bound $r_{\max}$. Its <em>lost</em>
+  neurons, whose drives all stayed below $\theta$, have weights that are still decaying towards zero (each below
+  $r_{\max}/\lambda$); in the limit they are ungrounded and have no stationary statistics, so they are left out and
+  counted, and every other synapse that small is set to zero. The figure Details report how little this changes.</p>
 </details>

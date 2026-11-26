@@ -57,7 +57,7 @@ export async function init(root, ctx) {
 
   const [show, sweep] = await Promise.all([load("show"), load("sweep")]).catch(e => { fail(ctx.slot("corr"), e); fail(ctx.slot("m"), e); return [null, null]; });
   if (!show) return;
-  const shows = show.showcases, meta = sweep.meta, F0 = meta.floors[0], F1 = meta.floors[1];
+  const shows = show.showcases, meta = sweep.meta, RES = meta.res;
   let cur = shows.find(s => s.id === ctx.param("net", "blocks")) || shows[0];
 
   // one picker per figure that shows a network, kept in step
@@ -74,64 +74,64 @@ export async function init(root, ctx) {
   };
 
   try { views.push(corrFigure(ctx.slot("corr"), picker)); } catch (e) { fail(ctx.slot("corr"), e); }
+  const lostNote = `A <em>lost</em> neuron is one whose drives all stayed below $\\theta$: its weights only decay, they
+    are below ${sci(RES)} when the run stops, and in the limit it is ungrounded and has no stationary statistics. Lost
+    neurons are left out (counted), and every other synapse that small is set to zero`;
   const details1 = s => {
-    const S = s.summary, S2 = s.summary_floor2, L = s.langevin;
+    const S = s.summary, L = s.langevin;
     fill("details1", `<p>Network: ${s.label}, $\\theta = ${s.theta}$, ${S.N} neurons, ${s.B} inputs, seed ${s.seed}; trained
       by the rule of section 2 (complete potential wiring, $\\lambda = 1$, exact second moments of zero-mean synthetic inputs,
-      Euler steps of 0.05) for ${ui.fmtInt(s.steps)} steps, until no weight drifted faster than ${sci(meta.res)}
-      (final drift ${sci(S.residual)}). The simulation keeps every weight at least at a floor $f = ${sci(F0)}$; the maps use
-      the network without the floor weights: pinned synapses set to 0, and the ${S.n_unresolved ? `${words(S.n_unresolved)} neurons with no resolved path to an input left out` : "every neuron has a resolved path to an input"}.
-      With every floor weight kept instead, the correlations change by at most ${sci(S.floored.corr_sp_maxdiff)} at rest and
-      ${sci(S.floored.corr_ev_maxdiff)} driven. Inputs on: correlations of $HCH^\\top$; at rest: of $K^{-1}$ (equation 2 below).
-      A noise-driven simulation of the network at rest (${ui.fmtInt(L.reps * L.n_samples)} samples, Euler step ${L.dt}$\\tau$)
-      reproduces $K^{-1}$ to ${ui.fmtPct(L.rel_err, 1)} (relative Frobenius error). At the second floor $f = ${sci(F1)}$ the
-      run gives ${S2.n_groups === S.n_groups && S2.n_unresolved === S.n_unresolved ? "the same groups" : "different groups (see the data)"}.
-      Data: <code>data/hebb/spont/show.json</code>, script <code>hebb/hebb1/spont_runs.py</code>.</p>`);
+      Euler steps of 0.05) for ${ui.fmtInt(s.steps)} steps, until no weight drifted faster than ${sci(RES)} per unit time.
+      ${lostNote} (here ${S.n_lost ? `${words(S.n_lost)} lost neurons` : "no neuron was lost"}); with every final weight
+      kept instead, no correlation at rest changes by more than ${sci(Math.max(S.actual.corr_sp_R, S.actual.corr_sp_all ?? 0))}.
+      Inputs on: correlations of $HCH^\\top$; at rest: of $K^{-1}$ (equation 2 below). A noise-driven simulation of the
+      network at rest (${ui.fmtInt(L.reps * L.n_samples)} samples, Euler step ${L.dt}$\\tau$) reproduces $K^{-1}$ to
+      ${ui.fmtPct(L.rel_err, 1)} (relative Frobenius error). Data: <code>data/hebb/spont/show.json</code>, script
+      <code>hebb/hebb1/spont_runs.py</code>.</p>`);
   };
 
-  // sweep: every group with two or more members, at each floor
-  const runs0 = sweep.runs.filter(r => r.floor === F0), runs1 = sweep.runs.filter(r => r.floor === F1);
-  const groups = rs => rs.flatMap(r => r.groups.filter(g => g.n >= 2).map(g => ({ ...g, kind: r.kind, theta: r.theta, family: r.family })));
-  const g0 = groups(runs0), g1 = groups(runs1);
-  const gap = gs => Math.max(...gs.map(g => Math.abs(g.r_sp - g.r_pred)));
+  // sweep: every group with two or more members
+  const runs = sweep.runs, kept = runs.filter(r => r.n_resolved > 1);
+  const g0 = runs.flatMap(r => r.groups.filter(g => g.n >= 2).map(g => ({ ...g, kind: r.kind, theta: r.theta, family: r.family })));
+  const allG = runs.flatMap(r => r.groups);
   try { mFigure(ctx.slot("m"), g0); } catch (e) { fail(ctx.slot("m"), e); }
 
-  const maxIdent = rs => Math.max(...rs.filter(r => r.n_resolved > 1).map(r => r.identity_err));
-  const nUnres = rs => rs.reduce((s, r) => s + r.n_unresolved, 0), nNeur = rs => rs.reduce((s, r) => s + r.N, 0);
-  const thUnres = [...new Set(runs0.filter(r => r.n_unresolved).map(r => r.theta))].sort((p, q) => p - q);
-  const dead = runs0.filter(r => r.n_resolved === 0).length;
-  const evB = runs0.filter(r => r.r_ev_between != null);
+  const maxIdent = Math.max(...kept.map(r => r.identity_err));
+  const gap = Math.max(...g0.map(g => Math.abs(g.r_sp - g.r_pred)));
+  const nLost = runs.reduce((s, r) => s + r.n_lost, 0), nNeur = runs.reduce((s, r) => s + r.N, 0);
+  const thLost = [...new Set(runs.filter(r => r.n_lost).map(r => r.theta))].sort((p, q) => p - q);
+  const dead = runs.filter(r => r.n_resolved === 0).length;
+  const actual = Math.max(...kept.map(r => Math.max(r.actual.corr_sp_R, r.actual.corr_sp_all ?? 0)));
+  const evB = runs.filter(r => r.r_ev_between != null);
   const evLo = Math.min(...evB.map(r => r.r_ev_between)), evHi = Math.max(...evB.map(r => r.r_ev_between));
   const spB = Math.max(...evB.map(r => r.r_sp_between_absmax));
-  fill("ident", `in the ${runs0.filter(r => r.n_resolved > 1).length} trained networks of the second figure that kept two or more
-    neurons, the two sides agree to within
-    ${sci(maxIdent(runs0))}, and with the floor ${Math.round(F1 / F0)} times higher to within ${sci(maxIdent(runs1))}: the
-    gap comes from the floor the simulation needs, not from the identity.`);
-  fill("details2", `<p>${g0.length} groups with at least two members, from ${runs0.length} networks of ${runs0[0].N} neurons on 12
-    inputs: nine input second moments (blocks, a three-level hierarchy, power-law spectra, Wishart matrices) at
-    $\\theta \\in \\{${meta.thetas.join(", ")}\\}$, ${words(meta.seeds.length)} random starts each, trained as in the first
-    figure. $m = 1/|h|^2$ of the group's mixture, between ${ui.fmtFixed(Math.min(...g0.map(g => g.m)), 2)} and
-    ${ui.fmtFixed(Math.max(...g0.map(g => g.m)), 2)}. Every group is a set of exact copies (members' mixtures within
-    ${sci(Math.max(...runs0.flatMap(r => r.groups.map(g => g.spread))))} of each other) and no live synapse leaves it, so
-    the hypotheses of (6) hold. Largest distance from a dot to the line: ${sci(gap(g0))} at floor $${sci(F0)}$, ${sci(gap(g1))}
-    at floor $${sci(F1)}$. ${ui.fmtInt(nUnres(runs0))} of the ${ui.fmtInt(nNeur(runs0))} neurons, all at
-    $\\theta \\ge ${thUnres[0]}$, ended with no resolved path to an input (in ${words(dead)} networks, every neuron) and are
-    left out; ${ui.fmtInt(runs0.reduce((s, r) => s + r.n_single, 0))} groups have a single member and no pair to correlate.
-    Data: <code>data/hebb/spont/sweep.json</code>.</p>`);
+  fill("ident", `in the ${kept.length} trained networks of the second figure with two or more neurons left, the two
+    sides agree to within ${sci(maxIdent)}, the drift at which the runs stop being ${sci(RES)}.`);
 
   // loudness: within each network with three or more groups, rank correlation of driven and at-rest member variance
-  const many = runs0.filter(r => r.groups.length >= 3);
+  const many = runs.filter(r => r.groups.length >= 3);
   const within = many.map(r => spearman(r.groups.map(g => g.ev_var), r.groups.map(g => g.sp_var)));
   const ok = within.filter(Number.isFinite), neg = ok.filter(x => x < 0).length;
   const same = v => v.every(x => Math.abs(x - v[0]) <= 1e-6 * Math.abs(v[0]));
   const tied = many.filter(r => same(r.groups.map(g => g.ev_var)) && !same(r.groups.map(g => g.sp_var))).length;
-  fill("loud", `How loud a group is at rest is not a replay of how loud it is when driven either. A group's mean
-    activity at rest has variance $T/(na) = T\\lambda/(nc)$ (<a href="#hebb/hebb-spont-eq-loud">equation 7</a>), so the larger eigenvalue $c$ that makes a group louder when
-    driven makes it quieter at rest, and the group's size $n$, which depends on the random start, divides it further.
-    Between driven and at-rest variance of a neuron, the rank correlation across the groups of one network is negative in
-    ${neg} of the ${ok.length} networks with at least three groups where it is defined, with median ${ui.fmtFixed(median(ok), 2)}.${tied ? ` In ${words(tied)} more, symmetric inputs give every group the same driven variance, and the groups still differ at rest, by their sizes.` : ""}
-    Between groups, the correlation with the inputs on ranged from ${ui.fmtFixed(evLo, 2)} to ${ui.fmtFixed(evHi, 2)}
-    (average over the pairs of one network); at rest it is ${spB === 0 ? "exactly zero" : `at most ${sci(spB)}`}.`);
+  fill("details2", `<p>${g0.length} groups with at least two members, from ${runs.length} networks of ${runs[0].N} neurons
+    on 12 inputs: nine input second moments (blocks, a three-level hierarchy, power-law spectra, Wishart matrices) at
+    $\\theta \\in \\{${meta.thetas.join(", ")}\\}$, ${words(meta.seeds.length)} random starts each, trained as in the first
+    figure. Groups are the connected components of live lateral synapses, so no live synapse leaves a group; in every
+    run every group (all ${allG.length}, including ${allG.length - g0.length} of one neuron) was also a set of exact copies
+    (mixtures within ${sci(Math.max(...allG.map(g => g.spread)))} of each other): an observation about these runs, which
+    makes them isolated groups of copies and so the setting of (6). $m = 1/|h|^2$ ranges from
+    ${ui.fmtFixed(Math.min(...g0.map(g => g.m)), 2)} to ${ui.fmtFixed(Math.max(...g0.map(g => g.m)), 2)}; the largest
+    distance from a dot to the line is ${gap > 0 ? sci(gap) : "below 10<sup>−6</sup>, the precision stored"}.</p>
+    <p>${lostNote}: ${ui.fmtInt(nLost)} of the ${ui.fmtInt(nNeur)} neurons, all at $\\theta \\ge ${thLost[0]}$ (in
+    ${words(dead)} networks, every neuron). Keeping every final weight instead changes no correlation at rest by more than
+    ${sci(actual)}.</p>
+    <p>Loudness (equation 7): across the groups of one network, the rank correlation between a neuron's driven and at-rest
+    variance is negative in ${neg} of the ${ok.length} networks with at least three groups where it is defined (median
+    ${ui.fmtFixed(median(ok), 2)}); in ${words(tied)} more, symmetric inputs give every group the same driven variance
+    and the groups still differ at rest. Between groups, the mean correlation with the inputs on
+    ranged from ${ui.fmtFixed(evLo, 2)} to ${ui.fmtFixed(evHi, 2)} over the networks; at rest it is
+    ${spB === 0 ? "exactly zero" : `at most ${sci(spB)}`}. Data: <code>data/hebb/spont/sweep.json</code>.</p>`);
 
   whenOpen("traces", el => {
     views.push(traces(el, picker, groupsOf)); views[views.length - 1].show(cur);
@@ -169,7 +169,7 @@ function corrFigure(el, picker) {
   const meanLine = (w, bt) => `mean correlation: ${nw(`within a group ${w == null ? "<b>n/a</b>" : `${sw(w)}<b>${ui.fmtFixed(w, 2)}</b>`}`)}`
     + ` · ${nw(`between groups ${bt == null ? "<b>n/a</b>" : `${sw(bt)}<b>${ui.fmtFixed(Math.abs(bt) < 5e-3 ? 0 : bt, 2)}</b>`}`)}`;
   return { show(s) {
-    const n = s.labels.length, U = s.summary.n_unresolved;
+    const n = s.labels.length, U = s.summary.n_lost;
     const gs = groupsOf(s), bands = gs.map(g => ({ start: g.start, end: g.end, color: g.color }));
     cur = { who: s.labels };
     const Re = corrOf(s.Cev), Rs = corrOf(s.Csp);
@@ -180,7 +180,7 @@ function corrFigure(el, picker) {
     b.sum.innerHTML = meanLine(avg(Rs, true), avg(Rs, false));
     const sizes = gs.map(g => g.end - g.start);
     status.innerHTML = `${n} neurons in ${words(gs.length)} group${gs.length === 1 ? "" : "s"} of ${sizes.join(", ")}`
-      + (U ? `; the other ${words(U)} of the ${n + U} neurons lost every synapse (no resolved path to an input), have no defined voltage, and are not drawn` : "")
+      + (U ? `; the other ${words(U)} of the ${n + U} neurons are lost (every drive below θ, weights decaying to zero) and not drawn` : "")
       + ".";
   } };
 }

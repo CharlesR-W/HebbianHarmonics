@@ -1,5 +1,5 @@
 // Part I, section "clusters": the three-input figures, drawn in the triangle of mixtures (input space).
-//   mountGrid   figure 2: 12 finished runs of the canonical rule (data/hebb/clusters/grid.json) over the predicted parts
+//   mountGrid   figure 2: 12 finished runs of the canonical rule (data/hebb/clusters/grid.json) over the candidate parts
 //   mountLand   inside the stability derivation: R_θ over the triangle with the same runs' paths and end points
 //   mountNorm   inside the normalisation derivation: 40 uncoupled neurons, subtractive θ against multiplicative
 //               normalisation, computed here
@@ -54,7 +54,6 @@ export function drawFrame(el, G, { sq = 9, font = 12, gap = RING_R + 3 } = {}) {
   });
 }
 export const groupRadius = (n, N) => 2.8 + 5.6 * Math.sqrt(n / N);
-const DEAD = () => P.mute2;
 
 // ======================================================================= figure 2: the grid of runs
 const ROWTXT = {
@@ -62,20 +61,19 @@ const ROWTXT = {
   tilt: ["… and g₂ louder", "as above, g₂ variance 1.6"],
   tri: ["all three correlated", "0.6 (g₁g₂), 0.45 (g₂g₃), 0.3 (g₁g₃)"],
 };
-// counts over a set of runs (one floor)
+// counts over a set of runs
 export function gridCounts(runs) {
-  const s = { runs: runs.length, conv: 0, groups: 0, on: 0, same: 0, parts: 0, empty: 0, unres: 0, allFloor: 0, worst: 0, unresRuns: 0 };
+  const s = { runs: runs.length, conv: 0, groups: 0, on: 0, same: 0, parts: 0, empty: 0, lost: 0, worst: 0, lostRuns: 0, cross: 0 };
   for (const r of runs) {
     s.conv += r.converged; s.groups += r.n_groups; s.on += r.n_on; s.parts += r.n_parts; s.empty += r.n_empty;
-    s.unres += r.n_unresolved; s.allFloor += r.n_all_floor; s.unresRuns += r.n_unresolved > 0;
+    s.lost += r.n_lost; s.lostRuns += r.n_lost > 0; s.cross += r.cross_live;
     s.same += r.groups.filter(g => g.same_inputs).length; s.worst = Math.max(s.worst, r.worst);
   }
   return s;
 }
 
 export function mountGrid(slot, ctx, data) {
-  const f0 = data.config.floors[0], f1 = data.config.floors[1];
-  const runs = data.runs.filter(r => r.floor === f0);
+  const runs = data.runs;
   const thetas = data.config.thetas, keys = Object.keys(data.config.grid);
   const grid = ui.h("div", { class: "cg-grid" });
   grid.append(ui.h("div", { class: "cg-corner" }));
@@ -84,10 +82,12 @@ export function mountGrid(slot, ctx, data) {
     grid.append(ui.h("div", { class: "cg-row" }, ui.h("b", { text: ROWTXT[key][0] }), ROWTXT[key][1]));
     for (const th of thetas) {
       const r = runs.find(x => x.key === key && Math.abs(x.theta - th) < 1e-9);
-      const s = svg("svg", { viewBox: "0 0 200 200", role: "img", "aria-label": `${ROWTXT[key][0]}, theta ${th}: ${r.n_groups} groups, ${r.n_parts} predicted parts` });
+      const s = svg("svg", { viewBox: "0 0 200 200", role: "img", "aria-label": `${ROWTXT[key][0]}, theta ${th}: ${r.n_groups} groups, ${r.n_parts} candidate parts, ${r.n_lost} lost neurons` });
       const G = triGeom(200, 176, 30);
       drawFrame(s, G, { sq: 8, font: 12 });
       stext(s, 4, 14, `θ = ${fx(th)}`, { class: "cg-cellth", "font-size": 13, fill: P.fg, "font-weight": 600 });
+      // lost neurons at their mixture (defined: their weights decay together), drawn small and muted, under everything
+      for (const h of r.lost_h) { const [x, y] = G.at(h); svg("circle", { cx: x, cy: y, r: 2.6, fill: P.surface, stroke: P.mute2, "stroke-width": 1.1 }, s); }
       r.parts.forEach((q, j) => {
         const [x, y] = G.at(q.h);
         const empty = r.empty.includes(j);
@@ -97,9 +97,9 @@ export function mountGrid(slot, ctx, data) {
         const [x, y] = G.at(g.h);
         svg("circle", { cx: x, cy: y, r: groupRadius(g.n, data.config.N), fill: mixBary(g.h, BCOL), stroke: P.surface, "stroke-width": 1.2 }, s);
       }
-      if (r.n_unresolved) {
-        svg("circle", { cx: 12, cy: 190, r: 4.5, fill: "none", stroke: DEAD(), "stroke-width": 1.6 }, s);
-        stext(s, 21, 194, `${r.n_unresolved} lost all synapses`, { "font-size": 11.5, fill: P.mute });
+      if (r.n_lost) {
+        svg("circle", { cx: 12, cy: 190, r: 3.2, fill: P.surface, stroke: P.mute2, "stroke-width": 1.3 }, s);
+        stext(s, 20, 194, `${r.n_lost} lost`, { "font-size": 11.5, fill: P.mute });
       }
       s.addEventListener("pointermove", e => ui.showTip(e.clientX, e.clientY, tip(r, key)));
       s.addEventListener("pointerleave", () => ui.hideTip());
@@ -107,20 +107,18 @@ export function mountGrid(slot, ctx, data) {
     }
   }
   function tip(r, key) {
-    const rows = r.parts.map((q, j) => ({ name: `predicted part ${setName(q.S)} at ${hstr(q.h)}`, value: r.empty.includes(j) ? "empty" : "" }));
+    const rows = r.parts.map((q, j) => ({ name: `candidate part ${setName(q.S)} at ${hstr(q.h)}`, value: r.empty.includes(j) ? "empty" : "" }));
     for (const g of r.groups) rows.push({ name: `${g.n} neurons at ${hstr(g.h)}, keeping ${setName(g.S)}`, value: `${ui.fmt(g.dist, 2)} from its part`, color: mixBary(g.h, BCOL) });
-    if (r.n_unresolved) rows.push({ name: `${r.n_unresolved} neurons with every synapse at the floor`, value: "no group", color: P.mute2 });
+    if (r.n_lost) rows.push({ name: `${r.n_lost} lost neurons (no live synapse to an input; weights decaying)`, value: "no group", color: P.mute2 });
     return ui.tipRows(`${ROWTXT[key][0]}, θ = ${fx(r.theta)}`, rows, `Distance: sum of absolute differences of the mixtures. Converged at t = ${fx(r.t, 1)} (largest weight drift ${ui.fmt(r.residual, 2)}).`);
   }
   const key = ui.legend({ items: [
-    { label: "predicted part (dashed: no group on it)", color: P.fg, shape: "ring" },
-    { label: "a group of identical neurons at the end of the run; area ∝ its size", color: mixBary([0.5, 0.5, 0], BCOL), shape: "dot" },
-    { label: "neurons that lost every synapse (counted, not placed)", color: P.mute2, shape: "ring" }] });
+    { label: "candidate part: certified for an isolated group (dashed: no group on it)", color: P.fg, shape: "ring" },
+    { label: "a group of copies at the end of the run; area ∝ its size", color: mixBary([0.5, 0.5, 0], BCOL), shape: "dot" },
+    { label: "a lost neuron, at its mixture (count bottom left)", color: P.mute2, shape: "ring" }] });
   key.el.classList.add("chart-legend");
   slot.replaceChildren(grid, key.el);
-  const c0 = gridCounts(runs), c1 = gridCounts(data.runs.filter(r => r.floor === f1));
-  const same = ["groups", "on", "same", "parts", "empty", "unres"].every(k => c0[k] === c1[k]);
-  return { c0, c1, same };
+  return gridCounts(runs);
 }
 
 // ======================================================================= the landscape R_θ (inside the stability derivation)
@@ -171,13 +169,13 @@ export function gridMaxima(C, th, m) {
   return out;
 }
 export function mountLand(slot, ctx, data) {
-  const f0 = data.config.floors[0], [v, r] = data.config.grid.tri, C = sigma3(v, r), div = cmap("div");
-  const runs = data.config.thetas.map(th => data.runs.find(x => x.key === "tri" && x.floor === f0 && Math.abs(x.theta - th) < 1e-9));
+  const [v, r] = data.config.grid.tri, C = sigma3(v, r), div = cmap("div");
+  const runs = data.config.thetas.map(th => data.runs.find(x => x.key === "tri" && Math.abs(x.theta - th) < 1e-9));
   const row = ui.h("div", { class: "cl-row", style: { "--cols": 2 } });
   const foot = ui.h("div", { class: "cl-foot" });
   ui.colorbar({ parent: foot, map: "div", range: [-LAND_RANGE, LAND_RANGE], ticks: [-1.5, -1, -0.5, 0, 0.5, 1, 1.5], width: 260, label: "$R_\\theta(h)$; contour lines every 0.1" });
   ui.legend({ parent: foot, items: [
-    { label: "predicted part", color: P.fg, shape: "ring" },
+    { label: "candidate part", color: P.fg, shape: "ring" },
     { label: "path of a neuron, start (dot) to end", color: P.fg, shape: "line" },
     { label: "group at the end of the run", color: mixBary([0.45, 0.45, 0.1], BCOL), shape: "dot" }] });
   const read = ui.h("p", { class: "cl-read" });
@@ -211,9 +209,9 @@ export function mountLand(slot, ctx, data) {
       g.fillStyle = P.fg; g.font = `600 12.5px ${FONT}`; g.textAlign = "center"; g.textBaseline = "top";
       g.fillText(`θ = ${fx(run.theta)}`, W / 2, 0);
       const path = run.path, every = path.every, nP = path.H[0].length;
-      g.lineWidth = 1; g.strokeStyle = "rgba(22,22,26,0.5)";
+      g.lineWidth = 1;
       for (let k = 0; k < nP; k++) {
-        if (run.unresolved.includes(k * every)) continue;
+        g.strokeStyle = run.lost.includes(k * every) ? "rgba(22,22,26,0.18)" : "rgba(22,22,26,0.5)";   // lost neurons faint
         g.beginPath();
         path.H.forEach((Hf, f) => { const [x, y] = G.at(Hf[k]); g[f ? "lineTo" : "moveTo"](x, y); });
         g.stroke();
@@ -229,7 +227,7 @@ export function mountLand(slot, ctx, data) {
       ui.showTip(e.clientX, e.clientY, ui.tipRows(`θ = ${fx(run.theta)}`, [{ name: "mixture h", value: hstr(hh.map(v => v / s)) }, { name: "R_θ(h)", value: fx(Rq(C, 3, run.theta, hh), 3) }]));
     });
   }
-  // check, computed here: the grid maxima of R_θ are the predicted parts
+  // check, computed here: the grid maxima of R_θ are the candidate parts
   let dmax = 0, ok = true;
   const per = runs.map(run => {
     const mx = gridMaxima(C, run.theta, 160);
@@ -237,24 +235,26 @@ export function mountLand(slot, ctx, data) {
     for (const q of run.parts) dmax = Math.max(dmax, Math.min(...mx.map(m => l1(q.h, m))));
     return `${mx.length} at θ = ${fx(run.theta)}`;
   });
-  read.innerHTML = `Checked here: on a grid of ${ui.fmtInt(161 * 162 / 2)} mixtures (spacing 1/160), the peaks of $R_\\theta$ ${ok ? "match the predicted parts one to one" : "<b>do not</b> all match the predicted parts"} (${per.join(", ")}); the largest distance from a part to its grid peak is ${ui.fmt(dmax, 2)}, the grid spacing.`;
+  read.innerHTML = `Checked here: on a grid of ${ui.fmtInt(161 * 162 / 2)} mixtures (spacing 1/160), the peaks of $R_\\theta$ ${ok ? "match the candidate parts one to one" : "<b>do not</b> all match the candidate parts"} (${per.join(", ")}); the largest distance from a part to its grid peak is ${ui.fmt(dmax, 2)}, the grid spacing.`;
   ui.renderMath(read);
 }
 
 // ======================================================================= subtractive θ against multiplicative normalisation
 // One neuron with input synapses only, so h = w / 1ᵀw. Subtractive (the canonical rule): ẇ_b = [(Ch)_b − θ]_+ − w_b,
-// floor 1e-8. Multiplicative: ẇ_b = (Ch)_b − α w_b with α = 1ᵀCh / 1ᵀw, which holds the total weight fixed.
-const NORM_FLOOR = 1e-8;
+// no floor. Multiplicative: ẇ_b = (Ch)_b − α w_b with α = 1ᵀCh / 1ᵀw, which holds the total weight fixed.
 export function singleNeuron(C, w0, mode, theta, { steps = 4000, dt = 0.05, record = 20 } = {}) {
   const w = w0.slice(), path = [];
+  let drive = 0;
   for (let t = 0; t <= steps; t++) {
     const s = w[0] + w[1] + w[2], h = w.map(x => x / s);
     if (t % record === 0 || t === steps) path.push(h);
     const Ch = [0, 1, 2].map(a => C[a * 3] * h[0] + C[a * 3 + 1] * h[1] + C[a * 3 + 2] * h[2]);
-    if (mode === "sub") for (let b = 0; b < 3; b++) w[b] = Math.max(NORM_FLOOR, w[b] + dt * (Math.max(0, Ch[b] - theta) - w[b]));
+    drive = Math.max(...Ch) - theta;
+    if (mode === "sub") for (let b = 0; b < 3; b++) w[b] = Math.max(0, w[b] + dt * (Math.max(0, Ch[b] - theta) - w[b]));
     else { const al = (Ch[0] + Ch[1] + Ch[2]) / s; for (let b = 0; b < 3; b++) w[b] = Math.max(0, w[b] + dt * (Ch[b] - al * w[b])); }
   }
-  return { path, dead: mode === "sub" && w.every(x => x <= NORM_FLOOR * (1 + 1e-6)) };
+  // lost: at the end no input drive is above θ, so every weight only decays (and the mixture stays put)
+  return { path, dead: mode === "sub" && drive <= 0 };
 }
 export function mountNorm(slot, ctx, grid, checks) {
   const nm = checks.norm, theta = nm.theta, [v, r] = grid.config.grid.tri, C = sigma3(v, r), rng = makeRng(3);
@@ -286,11 +286,11 @@ export function mountNorm(slot, ctx, grid, checks) {
   ui.legend({ parent: foot, items: [
     { label: "start", color: P.mute, shape: "dot" }, { label: "path", color: P.fg, shape: "line" },
     { label: "end (colour: the mixture)", color: mixBary([0.5, 0.5, 0], BCOL), shape: "dot" },
-    { label: "predicted part (left)", color: P.fg, shape: "ring" }, { label: "☆ top eigenvector of C (right)", color: "transparent", shape: "dot" }] });
+    { label: "candidate part (left)", color: P.fg, shape: "ring" }, { label: "☆ top eigenvector of C (right)", color: "transparent", shape: "dot" }] });
   const ends = mode => { const m = new Map(); for (const p of runs[mode]) { if (p.dead) continue; const k = hstr(p.path[p.path.length - 1]); m.set(k, (m.get(k) || 0) + 1); } return [...m]; };
   const nDead = runs.sub.filter(p => p.dead).length;
   const read = ui.h("p", { class: "cl-read" });
-  read.innerHTML = `Left: ${ends("sub").map(([k, n]) => `${n} neurons end at ${k}`).join(", ")}${nDead ? `; ${plural(nDead, "neuron starts", "neurons start")} with every input below θ and ${nDead === 1 ? "loses" : "lose"} every synapse (grey ring, at the floor)` : ""}. ` +
+  read.innerHTML = `Left: ${ends("sub").map(([k, n]) => `${n} neurons end at ${k}`).join(", ")}${nDead ? `; ${plural(nDead, "neuron is", "neurons are")} lost, every input drive below θ (grey ring, at its mixture)` : ""}. ` +
     `Right: ${ends("mult").map(([k, n]) => `${n} end at ${k}`).join(", ")}; the top eigenvector of $C$, scaled to sum to 1, is ${hstr(top)}.`;
   ui.renderMath(read);
   slot.replaceChildren(row, foot, read);

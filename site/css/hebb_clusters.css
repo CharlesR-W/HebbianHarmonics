@@ -80,7 +80,7 @@
 #hebb-clusters .ct-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 28px; align-items: start; }
 #hebb-clusters .ct-panels > * { min-width: 0; }
 #hebb-clusters .ct-panels svg { width: 100%; height: auto; display: block; }
-#hebb-clusters .ct-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 2px 0 14px; }
+#hebb-clusters .ct-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 2px 0 14px; }
 #hebb-clusters .ct-frame { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 4px 0; cursor: pointer; text-align: center; }
 #hebb-clusters .ct-frame:hover { border-color: var(--mute-2); }
 #hebb-clusters .ct-frame.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

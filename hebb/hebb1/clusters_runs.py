@@ -1,9 +1,11 @@
 """Part I, section 3 ("clusters"): every simulation and exact check behind the section's figures.
-Canonical rule only (core.canonical_params: rectified growth, unit gains, projected floor). Rebuild from the repo root:
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python -m hebb.hebb1.clusters_runs   (or .venv/bin/python -m ...)        (about 5 minutes on 3 cores)
+Canonical rule only (core.canonical_params: rectified growth, unit gains, no conductance floor). Rebuild from the repo
+root (about 1 minute on 3 cores):
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python -m hebb.hebb1.clusters_runs
 
-Writes site/data/hebb/clusters/{grid,phase,starts,big,checks}.json. Each run is repeated at a second floor (FLOORS);
-the page quotes the first floor and the JSON keeps both, so a reader can see the counts do not depend on it.
+Writes site/data/hebb/clusters/{grid,phase,starts,big,checks}.json. A neuron is "lost" when it has no resolved-live path
+to an input at the final drift (core.classify_synapses); its mixture is still defined (its weights decay together) and
+is stored, but it belongs to no group.
 """
 from dataclasses import asdict, replace
 from itertools import product
@@ -21,7 +23,6 @@ from hebb.perron2 import parts as pp
 
 OUT = Path(__file__).resolve().parents[2] / 'site/data/hebb/clusters'
 BASE = core.canonical_params()
-FLOORS = (BASE.wmin, 100 * BASE.wmin)
 RES, CHECK_EVERY, LIVE_TOL = 1e-7, 10, 1e-6
 GRID = {'pair': ([1, 1, 1], [.6, 0, 0]), 'tilt': ([1, 1.6, 1], [.6, 0, 0]), 'tri': ([1, 1, 1], [.6, .3, .45])}
 GRID_THETAS = (.15, .35, .55, .75)
@@ -44,16 +45,16 @@ def solve(state, C, P, max_time=300., record=None):
     with the embedding of the weights each step starts from (n = 0, 1, ...)."""
     a, b, mi, mb = state
     limit = round(max_time / P.dt)
-    r = np.inf
+    r, H = np.inf, None
     for n in range(1, limit + 1):
-        a, b, H = core.step(a, b, mi, mb, C, P)
+        a, b, H = core.step(a, b, mi, mb, C, P, previous_H=H)
         if record:
             record(n - 1, H)
         if n % CHECK_EVERY == 0 or n == limit:
             r = core.stationarity(a, b, mi, mb, C, P)['r']
             if r < RES and n * P.dt > 2.5:
                 break
-    return (a, b, mi, mb), n, r
+    return (a, b, mi, mb, core.harmonic(a, b, P, previous_H=H)), n, r
 
 
 def predicted(C, theta):
@@ -64,10 +65,10 @@ def predicted(C, theta):
 def assess(state, C, P, r, parts, tol):
     """Groups of the resolved neurons (plan R10) against the predicted parts. A group 'sits on' a part when its mean
     mixture is within `tol` (sum of absolute differences) of it; a part is 'empty' when no group sits on it."""
-    a, b, mi, mb = state
-    H = core.harmonic(a, b)
-    cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL)
-    unres = np.array(cls['unresolved_neurons'], int)
+    a, b, mi, mb, H = state
+    cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL, previous_H=H)
+    H = cls['H']
+    unres = np.array(cls['lost_neurons'], int)
     keep = np.ones(len(H), bool); keep[unres] = False
     idx = np.flatnonzero(keep)
     labels = core.clusters_auto(H[idx])['labels'] if len(idx) else np.array([], int)
@@ -87,18 +88,23 @@ def assess(state, C, P, r, parts, tol):
         g['dist'] = float(d[j])
         g['same_inputs'] = g['part'] is not None and g['S'] == parts[j]['S']
     filled = {g['part'] for g in groups if g['part'] is not None}
+    gid = np.full(len(H), -1); gid[idx] = labels if len(idx) else gid[idx]
+    iu = np.triu_indices(len(H), 1); live = cls['ii'][iu] == 2
+    cross_live = int((live & (gid[iu[0]] != gid[iu[1]])).sum())        # live lateral edges between different groups / lost
     M = np.array([g['h'] for g in groups]).reshape(-1, len(C))
     between = M @ A @ M.T
     cross = float(between[np.triu_indices(len(M), 1)].max()) if len(M) > 1 else None
-    pinned = ((cls['ii'] != 2).all(1) & (cls['ib'] != 2).all(1))           # no resolved-live synapse at all
-    all_floor = ((a <= P.wmin) | (mi == 0)).all(1) & ((b <= P.wmin) | (mb == 0)).all(1)
+    no_live = ((cls['ii'] != 2).all(1) & (cls['ib'] != 2).all(1))          # no resolved-live synapse at all
+    maxw = np.maximum(a.max(1), b.max(1))                                   # a lost neuron's largest remaining weight
     return dict(
         groups=[dict(n=g['n'], h=[r6(x) for x in g['h']], S=g['S'], part=g['part'], dist=r6(g['dist']),
                      same_inputs=g['same_inputs'], diam=r6(g['diam'])) for g in groups],
-        n_groups=len(groups), n_on=sum(g['part'] is not None for g in groups), n_parts=len(parts),
+        cross_live=cross_live, n_groups=len(groups), n_on=sum(g['part'] is not None for g in groups), n_parts=len(parts),
         n_empty=len(parts) - len(filled), empty=[j for j in range(len(parts)) if j not in filled],
-        n_unresolved=int(len(unres)), n_all_floor=int(all_floor.sum()), n_no_live=int(pinned.sum()),
-        unresolved=unres.tolist(), worst=r6(max([g['dist'] for g in groups], default=0)),
+        n_lost=int(len(unres)), n_no_live=int(no_live.sum()), n_frozen=len(cls['permanently_lost_neurons']),
+        lost=unres.tolist(), lost_h=[[r6(x) for x in H[i]] for i in unres],
+        lost_maxw=r6(maxw[unres].max()) if len(unres) else None,
+        worst=r6(max([g['dist'] for g in groups], default=0)),
         max_between=None if cross is None else r6(cross), residual=r6(r))
 
 
@@ -110,45 +116,44 @@ def pack_parts(parts):
 
 # ------------------------------------------------------------------------------------------------ jobs
 def job_grid(args):
-    key, theta, floor = args
-    C = core.cov3(*GRID[key]); P = replace(BASE, theta=theta, wmin=floor)
+    key, theta = args
+    C = core.cov3(*GRID[key]); P = replace(BASE, theta=theta)
     start = core.create_state(60, 3, seed=0)
     parts = predicted(C, theta)
     path, steps = [], []
 
     def rec(n, H):                       # every 3rd neuron, dense early and sparse late (log-like time axis)
-        if key == 'tri' and floor == FLOORS[0] and (n < 40 or (n < 400 and n % 10 == 0) or n % 100 == 0):
+        if key == 'tri' and (n < 40 or (n < 400 and n % 10 == 0) or n % 100 == 0):
             path.append(np.round(H[::3], 4).tolist()); steps.append(n)
     end, n, r = solve(start, C, P, record=rec)
-    out = dict(key=key, theta=theta, floor=floor, steps=n, t=r6(n * P.dt), converged=r < RES,
+    out = dict(key=key, theta=theta, steps=n, t=r6(n * P.dt), converged=r < RES,
                parts=pack_parts(parts), **assess(end, C, P, r, parts, .05))
     if path:
-        H = core.harmonic(*end[:2])
-        path.append(np.round(H[::3], 4).tolist()); steps.append(n)
+        path.append(np.round(end[4][::3], 4).tolist()); steps.append(n)
         out['path'] = dict(every=3, steps=steps, H=path)
     return out
 
 
 def job_phase(args):
-    rho, theta, floor = args
-    C = core.cov3([1, 1, 1], [rho, .3, .3]); P = replace(BASE, theta=theta, wmin=floor)
+    rho, theta = args
+    C = core.cov3([1, 1, 1], [rho, .3, .3]); P = replace(BASE, theta=theta)
     parts = predicted(C, theta)
     end, n, r = solve(core.create_state(60, 3, seed=0), C, P)
     a = assess(end, C, P, r, parts, .1)
-    return dict(rho=rho, theta=theta, floor=floor, steps=n, converged=r < RES, parts=pack_parts(parts),
-                **{k: a[k] for k in ('groups', 'n_groups', 'n_on', 'n_parts', 'n_empty', 'n_unresolved',
-                                     'n_all_floor', 'worst', 'max_between', 'residual')})
+    return dict(rho=rho, theta=theta, steps=n, converged=r < RES, parts=pack_parts(parts),
+                **{k: a[k] for k in ('groups', 'n_groups', 'n_on', 'n_parts', 'n_empty', 'n_lost',
+                                     'n_frozen', 'lost_h', 'cross_live', 'worst', 'max_between', 'residual')})
 
 
 def job_starts(args):
-    key, seed, floor = args
-    C, theta = STARTS[key]; P = replace(BASE, theta=theta, wmin=floor)
+    key, seed = args
+    C, theta = STARTS[key]; P = replace(BASE, theta=theta)
     parts = predicted(C, theta)
     end, n, r = solve(core.create_state(STARTS_N, 3, seed=seed), C, P)
     a = assess(end, C, P, r, parts, .05)
-    return dict(key=key, seed=seed, theta=theta, floor=floor, steps=n, converged=r < RES, parts=pack_parts(parts),
-                **{k: a[k] for k in ('groups', 'n_groups', 'n_on', 'n_parts', 'n_empty', 'n_unresolved',
-                                     'n_all_floor', 'worst', 'max_between', 'residual')})
+    return dict(key=key, seed=seed, theta=theta, steps=n, converged=r < RES, parts=pack_parts(parts),
+                **{k: a[k] for k in ('groups', 'n_groups', 'n_on', 'n_parts', 'n_empty', 'n_lost',
+                                     'n_frozen', 'lost_h', 'cross_live', 'worst', 'max_between', 'residual')})
 
 
 def eig_cos(C, h):
@@ -165,12 +170,12 @@ def eig_cos(C, h):
 
 
 def job_big(args):
-    key, theta, floor = args
-    C, _ = BIG[key]; P = replace(BASE, theta=theta, wmin=floor)
+    key, theta = args
+    C, _ = BIG[key]; P = replace(BASE, theta=theta)
     parts = predicted(C, theta)
     t0 = time.time()
     start = core.create_state(BIG_N, len(C), seed=0)
-    H0 = core.harmonic(np.maximum(start[0], P.wmin * start[2]), start[1])
+    H0 = core.harmonic(start[0], start[1], P)
     drive0 = float((H0 @ C).max())                 # the largest input drive at the start
     n_above0 = int(((H0 @ C).max(1) > theta).sum())  # neurons with some input drive above theta at the start
     end, n, r = solve(start, C, P, max_time=600.)
@@ -180,7 +185,7 @@ def job_big(args):
         h = np.array(g['h'])
         cos = pred @ h / (np.linalg.norm(pred, axis=1) * np.linalg.norm(h)) if len(pred) else np.array([0.])
         g['cos_part'] = r6(cos.max()); g['nearest'] = int(cos.argmax()); g['cos_eig'] = r6(eig_cos(C, h))
-    return dict(key=key, theta=theta, floor=floor, steps=n, converged=r < RES, seconds=round(time.time() - t0, 1),
+    return dict(key=key, theta=theta, steps=n, converged=r < RES, seconds=round(time.time() - t0, 1),
                 start_max_drive=r6(drive0), start_n_above=n_above0,
                 parts=pack_parts(parts), **a)
 
@@ -218,7 +223,7 @@ def midpoint_example():
     C = np.eye(2); theta = .4; A = C - theta
     out = dict(C=C.tolist(), theta=theta, eig=np.linalg.eigvalsh(A).tolist(), h=[.5, .5],
                Ah=(A @ [.5, .5]).tolist(), R_mid=float(.5 * .5 * A.sum() / .5), R_corner=float(A[0, 0]))
-    N = 10; P = replace(BASE, theta=theta, wmin=1e-8)
+    N = 10; P = replace(BASE, theta=theta)
     Mii = 1 - np.eye(N); Mib = np.ones((N, 2))
     c = .2; hh = .5                               # zero-floor equilibrium: w_ib = (A h)_b, w_ij = h^T A h
     Wib = np.full((N, 2), c * hh); Wii = Mii * float(np.array([.5, .5]) @ A @ [.5, .5])
@@ -226,7 +231,7 @@ def midpoint_example():
     rng = np.random.default_rng(0)
     Wib1 = Wib * (1 + 1e-4 * rng.standard_normal(Wib.shape))
     end, n, r = solve((Wii, Wib1, Mii, Mib), C, P, max_time=600.)
-    H = core.harmonic(*end[:2])
+    H = end[4]
     out.update(N=N, residual_at_fixed_point=r0, perturbation=1e-4, steps=n, residual=r,
                end_H=np.round(H, 6).tolist(), end_groups=sorted({tuple(np.round(x, 3)) for x in H}))
     return out
@@ -246,16 +251,16 @@ def main():
     procs = int(os.environ.get('CL_PROCS', '3'))
     t0 = time.time()
     with mp.get_context('fork').Pool(procs) as pool:
-        big = pool.map_async(job_big, [(k, th, f) for k, (_, ths) in BIG.items() for th in ths for f in FLOORS], chunksize=1)
-        starts = pool.map_async(job_starts, list(product(STARTS, STARTS_SEEDS, FLOORS)), chunksize=1)
-        grid = pool.map(job_grid, list(product(GRID, GRID_THETAS, FLOORS)), chunksize=1)
+        big = pool.map_async(job_big, [(k, th) for k, (_, ths) in BIG.items() for th in ths], chunksize=1)
+        starts = pool.map_async(job_starts, list(product(STARTS, STARTS_SEEDS)), chunksize=1)
+        grid = pool.map(job_grid, list(product(GRID, GRID_THETAS)), chunksize=1)
         print('grid', round(time.time() - t0), 's', flush=True)
-        phase = pool.map(job_phase, list(product(PHASE_RHO, PHASE_THETA, FLOORS)), chunksize=4)
+        phase = pool.map(job_phase, list(product(PHASE_RHO, PHASE_THETA)), chunksize=4)
         print('phase', round(time.time() - t0), 's', flush=True)
         starts, big = starts.get(), big.get()
         print('starts, big', round(time.time() - t0), 's', flush=True)
-    cfg = dict(script='hebb/hebb1/clusters_runs.py', params=asdict(BASE), floors=FLOORS, target_drift=RES,
-               live_tol=LIVE_TOL, start='core.create_state (W_IB ~ Exp(0.2), W_II at the floor, complete wiring)')
+    cfg = dict(script='hebb/hebb1/clusters_runs.py', params=asdict(BASE), target_drift=RES,
+               live_tol=LIVE_TOL, start='core.create_state (W_IB ~ Exp(0.2), W_II = 0, complete wiring)')
 
     def write(name, obj):
         (OUT / f'{name}.json').write_text(json.dumps(obj, allow_nan=False, separators=(',', ':')) + '\n')

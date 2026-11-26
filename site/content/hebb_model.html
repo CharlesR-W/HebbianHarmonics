@@ -8,7 +8,7 @@
 
 <div class="eq" id="hebb-model-eq-h" data-num="2">$$u = H g, \qquad u_i = h_i^\top g = \sum_b H_{ib}\, g_b ,$$</div>
 
-<p>where $H$ depends only on the weights. Its rows have non-negative entries that add up to one, so row $h_i$ is a <b>mixture</b> of the inputs ("50% $g_1$, 20% $g_2$, 30% $g_3$"): neuron $i$'s <b>harmonic embedding</b>, a point in the simplex whose corners are the inputs. Two neurons with the same $h$ compute the same function of the input, wherever they sit in the network.</p>
+<p>where $H$ depends only on the weights, provided every neuron has a path of synapses to some input (otherwise its voltage is not determined). Its rows have non-negative entries that add up to one, so row $h_i$ is a <b>mixture</b> of the inputs ("50% $g_1$, 20% $g_2$, 30% $g_3$"): neuron $i$'s <b>harmonic embedding</b>, a point in the simplex whose corners are the inputs. Two neurons with the same $h$ compute the same function of the input, wherever they sit in the network.</p>
 
 <figure class="fig wide card" id="hebb-model-fig-embed">
   <div class="fig-title">Every neuron settles at a fixed mixture of the inputs, set by the wiring alone</div>
@@ -22,7 +22,7 @@
 
 <div class="eq" id="hebb-model-eq-cov" data-num="3">$$\mathbb E[u_i u_j] = h_i^\top C\, h_j, \qquad \mathbb E[u_i\, g_b] = (C h_i)_b .$$</div>
 
-<p>This is an overlap of the two mixtures, weighted by $C$; for independent inputs of unit variance and zero mean it is the plain overlap $\sum_b H_{ib} H_{jb}$. Every input on this page is synthetic, with zero mean, so $C = \Sigma_g$.</p>
+<p>This is an overlap of the two mixtures, weighted by $C$; for independent inputs of unit variance and zero mean it is the plain overlap $\sum_b H_{ib} H_{jb}$. The synthetic inputs in this section and the next have zero mean, so there $C = \Sigma_g$.</p>
 
 <figure class="fig wide card" id="hebb-model-fig-cov">
   <div class="fig-title">Two neurons fire together exactly as much as their mixtures overlap, weighted by the inputs' second moment</div>
@@ -39,7 +39,7 @@
     <div class="fig-sub">Drag the slider to set the synapse between the two ringed neurons. Click any other neuron to swap it into the pair.</div>
     <div data-slot="hebb-model-pull" class="hm-slot"></div>
     <figcaption>As their synapse grows, the two ringed neurons slide towards each other along the dashed lines and would meet at the cross if it became infinitely strong; at zero the synapse is cut. Every other neuron moves along a line parallel to theirs, in either direction, or not at all.</figcaption>
-    <details class="fig-details"><summary>Details</summary><p>Exact: changing one conductance $w_{ij}$ moves every neuron parallel to $h_i - h_j$, and the gap between the pair shrinks as $1/(1 + w_{ij} R_{ij})$, where $R_{ij}$ is the effective resistance between $i$ and $j$ with that synapse removed and the inputs grounded, so the paths are straight lines (<a href="#hebb/hebb-rule-eq-dH">derivation in section 2</a>). Grey rings: the mixtures in the network as drawn above.</p></details>
+    <details class="fig-details"><summary>Details</summary><p>Exact: changing one conductance $w_{ij}$ moves every neuron parallel to $h_i - h_j$, and the gap between the pair shrinks as $1/(1 + w_{ij} R_{ij})$, where $R_{ij}$ is the effective resistance between $i$ and $j$ with that synapse removed and the inputs grounded (in this network every neuron still has a path to an input), so the paths are straight lines (<a href="#hebb/hebb-rule-eq-dH">derivation in section 2</a>). Grey rings: the mixtures in the network as drawn above.</p></details>
   </figure>
 </details>
 
