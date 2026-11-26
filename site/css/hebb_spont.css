@@ -1,0 +1,14 @@
+/* Part I, section 5 (spont). Every rule is scoped to #hebb-spont. */
+#hebb-spont .hs-loading { font: 13px/1.5 var(--sans); color: var(--mute); margin: 8px 0; }
+#hebb-spont .hs-corr-slot { min-height: 560px; }
+#hebb-spont .hs-m-slot { min-height: 340px; }
+@media (max-width: 700px) { #hebb-spont .hs-corr-slot { min-height: 960px; } }
+#hebb-spont .hs-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 18px; margin: 2px 0 8px; }
+#hebb-spont .hs-controls .u-field { margin: 0; }
+#hebb-spont .hs-status { font: 12.5px/1.5 var(--sans); color: var(--ink-2); margin: 0 0 10px; }
+#hebb-spont .hs-panel { min-width: 0; }
+#hebb-spont .hs-cmean { font: 12.5px/1.5 var(--sans); color: var(--ink-2); margin: 2px 0 8px; }
+#hebb-spont .hs-nw { white-space: nowrap; }
+#hebb-spont .hs-btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px;
+  padding: 4px 11px; font: 12.5px var(--sans); cursor: pointer; }
+#hebb-spont .hs-btn:hover { border-color: var(--mute-2); }

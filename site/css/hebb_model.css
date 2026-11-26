@@ -1,0 +1,23 @@
+/* Part I, section "model" (owned by its author). Every rule is scoped to #hebb-model. */
+#hebb-model .hm-slot-embed { min-height: 560px; }
+#hebb-model .hm-slot-cov { min-height: 470px; }
+#hebb-model .hm-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 24px; align-items: start; }
+@media (max-width: 700px) { #hebb-model .hm-two { grid-template-columns: minmax(0, 1fr); } }
+#hebb-model .hm-panel { position: relative; min-width: 0; }
+#hebb-model .hm-badge { position: absolute; left: 4px; top: 2px; z-index: 1; }
+#hebb-model .hm-readout { font: 14px/1.5 var(--sans); color: var(--ink-2); margin: 8px 0 2px; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+#hebb-model .hm-readout b { color: var(--fg); }
+#hebb-model .hm-controls { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: flex-end; margin: 4px 0 12px; }
+#hebb-model .hm-controls .u-slider { min-width: 240px; flex: 0 1 320px; }
+#hebb-model .hm-controls .hm-readout { flex: 1 1 280px; margin: 0; }
+#hebb-model .hm-trace-head { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+#hebb-model .hm-trace-head .hm-readout { flex: 1 1 auto; margin: 0; }
+#hebb-model .hm-trace { margin-top: 2px; }
+#hebb-model .hm-btn { font: 13px/1 var(--sans); padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; flex: none; }
+#hebb-model .hm-btn:hover { border-color: var(--mute-2); color: var(--fg); }
+#hebb-model .seg button { font-family: var(--sans); }
+@media (max-width: 700px) {
+  #hebb-model .hm-slot-embed { min-height: 900px; }
+  #hebb-model .hm-slot-cov { min-height: 820px; }
+}
+#hebb-model .u-key { white-space: normal; }

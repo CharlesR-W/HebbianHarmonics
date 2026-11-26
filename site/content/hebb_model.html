@@ -1,17 +1,63 @@
 <h2>The model and the harmonic embedding</h2>
-<p class="placeholder"><span class="ph-tag">In preparation</span> This section is being written.</p>
-<!-- Example of the shared derivation dropdown (DESIGN.md §2a); the section author may keep, edit or replace it. -->
+
+<p>The network is a circuit of resistors. Neuron $i$ is a node with voltage $u_i$; a synapse is a conductance $w_{ij} = w_{ji} \ge 0$, between two neurons or between a neuron and an input; and the inputs are nodes whose voltages $g_1, \dots, g_B$ are set from outside. Every neuron settles where the currents into it balance, at the conductance-weighted average of its neighbours' voltages, inputs included:</p>
+
+<div class="eq" id="hebb-model-eq-avg" data-num="1">$$u_i = \frac{\sum_j w_{ij}\,u_j + \sum_b w_{ib}\,g_b}{\sum_j w_{ij} + \sum_b w_{ib}} .$$</div>
+
+<p>Averaging is linear, so the resting voltages are a fixed linear function of the inputs,</p>
+
+<div class="eq" id="hebb-model-eq-h" data-num="2">$$u = H g, \qquad u_i = h_i^\top g = \sum_b H_{ib}\, g_b ,$$</div>
+
+<p>where $H$ depends only on the weights. Its rows have non-negative entries that add up to one, so row $h_i$ is a <b>mixture</b> of the inputs ("50% $g_1$, 20% $g_2$, 30% $g_3$"): neuron $i$'s <b>harmonic embedding</b>, a point in the simplex whose corners are the inputs. Two neurons with the same $h$ compute the same function of the input, wherever they sit in the network.</p>
+
+<figure class="fig wide card" id="hebb-model-fig-embed">
+  <div class="fig-title">Every neuron settles at a fixed mixture of the inputs, set by the wiring alone</div>
+  <div class="fig-sub">Hover or tap a neuron in either picture to find it in the other, and follow its voltage below as the inputs jump.</div>
+  <div data-slot="hebb-model-embed" class="hm-slot hm-slot-embed"></div>
+  <figcaption>Left, the wiring (neuron space), where the place of a node means nothing; right, the same neurons at their mixtures $h_i$ (input space), drawn as the same pies. Below, each time the inputs jump to new values, the chosen neuron's voltage (black) settles on $h_i^\top g$ (dashed).</figcaption>
+  <details class="fig-details"><summary>Details</summary><p>Ten neurons and three inputs with fixed conductances; $H$ is computed exactly from them, by (<a href="#hebb/hebb-model-eq-H">6</a>). The input voltages are independent standard normal draws, clipped to $\pm 2.4$ and held for 2.5 s. Between jumps the voltages follow $\tau\, du_i/dt = \sum_j w_{ij}(u_j - u_i) + \sum_b w_{ib}(g_b - u_i)$, with $\tau$ set so that the slowest mode decays in about 0.3 s; they come to rest at (<a href="#hebb/hebb-model-eq-avg">1</a>). During the relaxation a voltage can briefly lie outside the range of the new inputs. The wiring diagram is a seeded random layout.</p></details>
+</figure>
+
+<p>The inputs fluctuate. Write $C = \mathbb E[g g^\top]$ for their second-moment matrix: $C = \Sigma_g + \mu\mu^\top$, with $\Sigma_g$ their covariance and $\mu$ their mean. Because each voltage is a fixed mixture of the inputs, how much two neurons fire together is fixed by their mixtures:</p>
+
+<div class="eq" id="hebb-model-eq-cov" data-num="3">$$\mathbb E[u_i u_j] = h_i^\top C\, h_j, \qquad \mathbb E[u_i\, g_b] = (C h_i)_b .$$</div>
+
+<p>This is an overlap of the two mixtures, weighted by $C$; for independent inputs of unit variance and zero mean it is the plain overlap $\sum_b H_{ib} H_{jb}$. Every input on this page is synthetic, with zero mean, so $C = \Sigma_g$.</p>
+
+<figure class="fig wide card" id="hebb-model-fig-cov">
+  <div class="fig-title">Two neurons fire together exactly as much as their mixtures overlap, weighted by the inputs' second moment</div>
+  <div class="fig-sub">Drag either neuron around the triangle. The menu changes how the inputs are correlated.</div>
+  <div data-slot="hebb-model-cov" class="hm-slot hm-slot-cov"></div>
+  <figcaption>Left, the two mixtures (input space); right, the two neurons' voltages for 2,000 random inputs. The average product of the two voltages tracks $h_i^\top C h_j$ up to sampling noise, and matching mixtures put every dot on the diagonal.</figcaption>
+  <details class="fig-details"><summary>Details</summary><p>Zero-mean Gaussian inputs with unit variances; $g_1$ and $g_2$ have correlation 0, $+0.8$ or $-0.8$, $g_3$ is independent of both. The same 2,000 standard normal draws are used for every setting (each is multiplied by a Cholesky factor of $C$). The measured value is $\frac{1}{2000}\sum_s u_i^{(s)} u_j^{(s)}$.</p></details>
+</figure>
+
+<details class="more" id="hebb-model-more-pull">
+  <summary>Widget: wiring two neurons together pulls their mixtures towards each other</summary>
+  <figure class="fig wide card" id="hebb-model-fig-pull">
+    <div class="fig-title">Wiring two neurons together pulls their mixtures towards each other</div>
+    <div class="fig-sub">Drag the slider to set the synapse between the two ringed neurons. Click any other neuron to swap it into the pair.</div>
+    <div data-slot="hebb-model-pull" class="hm-slot"></div>
+    <figcaption>As their synapse grows, the two ringed neurons slide towards each other along the dashed lines and would meet at the cross if it became infinitely strong; at zero the synapse is cut. Every other neuron moves along a line parallel to theirs, in either direction, or not at all.</figcaption>
+    <details class="fig-details"><summary>Details</summary><p>Exact: changing one conductance $w_{ij}$ moves every neuron parallel to $h_i - h_j$, and the gap between the pair shrinks as $1/(1 + w_{ij} R_{ij})$, where $R_{ij}$ is the effective resistance between $i$ and $j$ with that synapse removed and the inputs grounded, so the paths are straight lines (<a href="#hebb/hebb-rule-eq-dH">derivation in section 2</a>). Grey rings: the mixtures in the network as drawn above.</p></details>
+  </figure>
+</details>
+
 <details class="deriv" id="hebb-model-deriv-voltages">
-  <summary>Voltages from weights: $u = Hg$</summary>
-  <p>Each interior neuron $i$ sits at the conductance-weighted average of its neighbours, so the current into it
-  balances (Kirchhoff's law):</p>
-  <div class="eq" id="hebb-model-eq-kirchhoff">$$\sum_j w_{ij}\,(u_j - u_i) + \sum_b w_{ib}\,(g_b - u_i) = 0 .$$</div>
-  <p>Split the graph Laplacian $L$ of the whole network into its interior $(I)$ and boundary $(B)$ blocks. The
-  equations read $L_{II}\,u + L_{IB}\,g = 0$, so</p>
-  <div class="eq" id="hebb-model-eq-h">$$u = H g, \qquad H = -L_{II}^{-1} L_{IB},$$</div>
-  <p>provided every interior neuron has a path of positive weights to some input (then $L_{II}$ is invertible). The
-  rows of $L$ sum to zero, so $H\mathbf 1 = \mathbf 1$; and $H \ge 0$ entrywise. Row $h_i$ of $H$ is therefore a
-  mixture of the inputs: neuron $i$'s harmonic embedding. For inputs with second moment
-  $C = \mathbb E[g g^\top] = \Sigma_g + \mu\mu^\top$, the neurons' second moments are
-  $\mathbb E[u_i u_j] = h_i^\top C\, h_j$.</p>
+  <summary>Voltages from weights: $u = Hg$, mixtures as hitting probabilities, and $\mathbb E[u_i u_j] = h_i^\top C h_j$</summary>
+  <p><b>Setting.</b> Neurons $i, j \in I$ and inputs $b \in B$ (the letter $B$ also counts them). Conductances are symmetric, $w_{ij} = w_{ji} \ge 0$ between neurons and $w_{ib} \ge 0$ from input $b$ to neuron $i$. For fixed inputs $g$, the voltages minimise half the power dissipated in the resistors,</p>
+  <div class="eq" id="hebb-model-eq-energy" data-num="4">$$\begin{aligned} E(u; g) = &\tfrac12 \sum_{i&lt;j} w_{ij}\,(u_i - u_j)^2 \\ + &\tfrac12 \sum_{i,b} w_{ib}\,(u_i - g_b)^2 . \end{aligned}$$</div>
+  <p>Setting $\partial E / \partial u_i = 0$ gives Kirchhoff's current law at each neuron $i \in I$, which rearranges to (<a href="#hebb/hebb-model-eq-avg">1</a>):</p>
+  <div class="eq" id="hebb-model-eq-kirchhoff" data-num="5">$$\sum_{j} w_{ij}\,(u_j - u_i) + \sum_{b} w_{ib}\,(g_b - u_i) = 0 .$$</div>
+  <p><b>The Laplacian in blocks.</b> Let $L$ be the graph Laplacian of the whole network, with the neurons listed first: $L_{ii} = d_i$, the total conductance at node $i$, and $L_{xy} = -w_{xy}$ for two different nodes. Its blocks are $L_{II}$ (neurons with neurons: $d_i = \sum_j w_{ij} + \sum_b w_{ib}$ on the diagonal, $-w_{ij}$ off it), $L_{IB}$ (entries $-w_{ib}$), $L_{BI}$ and $L_{BB}$. Equation (5) is the $I$ rows of $L$ applied to the voltages, $L_{II}\, u + L_{IB}\, g = 0$; the rows of the inputs do not appear, because whatever current their clamped voltages need is supplied from outside.</p>
+  <p><b>Grounded networks.</b> Assume every neuron has a path of positive conductances to some input. Then $L_{II}$ is positive definite: $x^\top L_{II}\, x = \sum_{i&lt;j} w_{ij}(x_i - x_j)^2 + \sum_i \big(\sum_b w_{ib}\big) x_i^2 \ge 0$, and it vanishes only if $x$ is equal at the two ends of every synapse and zero at every neuron with an input synapse, hence zero along every path to an input, that is, everywhere. So $E$ is strictly convex in $u$, the resting voltages are unique, and</p>
+  <div class="eq" id="hebb-model-eq-H" data-num="6">$$u = H g, \qquad H = -L_{II}^{-1} L_{IB} .$$</div>
+  <p><b>Rows add up to one.</b> Each row of $L$ sums to zero, so $L_{II}\mathbf 1 + L_{IB}\mathbf 1 = 0$, that is, $H\mathbf 1 = \mathbf 1$: if every input sits at the same voltage, so does every neuron.</p>
+  <p><b>Entries are non-negative</b> (the maximum principle). Put input $b$ at 1 and the others at 0, so that $u$ is column $b$ of $H$, and suppose its smallest entry $m = u_i$ were negative. By (1), $u_i$ is a weighted average of its neighbours' voltages, all at least $m$, so every neighbour of $i$ (inputs included) is at exactly $m$. Repeating this along a path from $i$ to an input puts that input at $m &lt; 0$, but every input is at 0 or 1. So $H_{ib} \ge 0$, and with the rows adding up to one, each $h_i$ is a probability vector over the inputs.</p>
+  <p><b>Mixtures are hitting probabilities.</b> Start a random walk at neuron $i$ that steps to neuron $j$ with probability $w_{ij}/d_i$ and to input $b$ with probability $w_{ib}/d_i$, and stops at the first input it reaches; in a grounded network it reaches one with probability one. Let $p_{ib}$ be the probability that this input is $b$. Conditioning on the first step,</p>
+  <div class="eq" id="hebb-model-eq-walk" data-num="7">$$p_{ib} = \sum_j \frac{w_{ij}}{d_i}\, p_{jb} + \frac{w_{ib}}{d_i} ,$$</div>
+  <p>and multiplying by $d_i$ gives row $i$ of $L_{II}\, p_{\cdot b} = -L_{IB}\, e_b$, the equation that defines column $b$ of $H$. Since $L_{II}$ is invertible, $p_{ib} = H_{ib}$. ($H$ is also known as the discrete Poisson kernel, or harmonic measure.)</p>
+  <p><b>Second moments.</b> The learning rule averages over inputs at fixed weights, so $H$ is a constant inside the average. For any distribution of inputs with finite second moments (no Gaussian assumption is needed),</p>
+  <div class="eq" id="hebb-model-eq-moments" data-num="8">$$\begin{aligned} \mathbb E[u_i u_j] &= \mathbb E\big[h_i^\top g\, g^\top h_j\big] = h_i^\top C\, h_j, \\ C &= \mathbb E[g g^\top] = \Sigma_g + \mu\mu^\top . \end{aligned}$$</div>
+  <p>An input behaves like a neuron whose mixture is the corner $e_b$, so $\mathbb E[u_i g_b] = e_b^\top C h_i = (C h_i)_b$ is the same formula.</p>
 </details>

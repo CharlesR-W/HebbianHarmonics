@@ -77,6 +77,13 @@ function decorate(root, tab) {
     b.addEventListener("click", () => sn.classList.toggle("open"));
   });
   root.querySelectorAll("img:not([loading])").forEach(img => img.loading = "lazy");
+  // derivation dropdowns: the summary is a flex row, so its content must be one flex item (maths would otherwise split it)
+  root.querySelectorAll("details.deriv > summary").forEach(sm => {
+    if (sm.querySelector(":scope > .deriv-title")) return;
+    const t = document.createElement("span"); t.className = "deriv-title";
+    while (sm.firstChild) t.appendChild(sm.firstChild);
+    sm.appendChild(t);
+  });
   renderMath(root);
 }
 

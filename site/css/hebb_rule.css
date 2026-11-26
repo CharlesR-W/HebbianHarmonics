@@ -1,0 +1,23 @@
+/* Part I, section "rule" (owned by its author). Every rule is scoped to #hebb-rule. */
+#hebb-rule .hl-slot { min-height: 900px; }
+#hebb-rule .hm-panel { position: relative; min-width: 0; }
+#hebb-rule .hm-badge { position: absolute; left: 4px; top: 2px; z-index: 1; }
+#hebb-rule .hl-readout { font: 14px/1.5 var(--sans); color: var(--ink-2); margin: 8px 0 2px; min-height: 3em; font-variant-numeric: tabular-nums; }
+#hebb-rule .hl-readout b { color: var(--fg); }
+#hebb-rule .hl-controls { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: flex-end; margin: 4px 0 12px; }
+#hebb-rule .hl-controls .u-slider { min-width: 240px; flex: 0 1 320px; }
+#hebb-rule .hl-btn { font: 13px/1 var(--sans); padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+#hebb-rule .hl-btn:hover { border-color: var(--mute-2); color: var(--fg); }
+#hebb-rule .hl-player { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; }
+#hebb-rule .hl-player .u-scrub { flex: 1 1 auto; }
+#hebb-rule .hl-time { font: 13.5px/1 var(--sans); color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 72px; }
+#hebb-rule .hl-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 2px 0 4px; }
+@media (max-width: 760px) { #hebb-rule .hl-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+#hebb-rule .hl-frame { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 4px 2px 6px; cursor: pointer; min-width: 0; }
+#hebb-rule .hl-frame:hover { border-color: var(--mute-2); }
+#hebb-rule .hl-frame.on { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+#hebb-rule .hl-frame-t { font: 12px/1.25 var(--sans); color: var(--ink-2); text-align: center; font-variant-numeric: tabular-nums; }
+#hebb-rule .space-pair { margin-top: 10px; }
+#hebb-rule .seg button { font-family: var(--sans); }
+@media (max-width: 700px) { #hebb-rule .hl-slot { min-height: 1500px; } }
+#hebb-rule .u-key { white-space: normal; }
