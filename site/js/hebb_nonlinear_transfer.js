@@ -65,7 +65,7 @@ export function transferFigure(slot, ctx) {
         { name: "linear neuron", value: ui.fmtFixed(xv, 3), color: P.mute }]) });
     const s = responseStats(p);
     readout.innerHTML = `Average slope $\\kappa a = ${ui.fmtFixed(s.kappaA, 3)}$: for Gaussian inputs the neuron's moment $\\mathbb E[g_b u]$ with ` +
-      `each input is that fraction of a linear neuron's, so its input synapses see the threshold $\\theta/\\kappa a = ${ui.fmtFixed(1 / s.kappaA, 2)}\\,\\theta$. ` +
+      `each input is that fraction of a linear neuron's, so its input synapses see the threshold $\\theta/(\\kappa a) = ${ui.fmtFixed(1 / s.kappaA, 2)}\\,\\theta$. ` +
       `It is above threshold ${ui.fmtPct(s.active)} of the time and its mean response is $\\mathbb E[F] = ${ui.fmtFixed(s.EF, 3)}$` +
       (k === 0 ? " (with $k = 0$ it is linear)." : ".");
     ui.renderMath(readout);

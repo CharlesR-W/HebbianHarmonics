@@ -80,8 +80,8 @@ export function groupsFigure(slot, detailsSlot, ctx, runsData, gate) {
       const d = svgEl("path", { d: `M${x},${y - r}L${x + r},${y}L${x},${y + r}L${x - r},${y}Z`, fill: "none", stroke: P.fg, "stroke-width": 1.3, "stroke-dasharray": "3 2" }, svg);
       tip(d, ui.tipRows("Linear network", [{ name: "neurons", value: String(g.n) }, { name: "mixture h", value: mixLabel(g.h) }]));
     }
-    // unresolved neurons: muted crosses at their mean local embedding
-    const un = run.unresolved || [];
+    // lost neurons (no live path to an input): muted crosses at their mean local embedding
+    const un = run.lost || [];
     for (const i of un) {
       const [x, y] = triXY(run.neurons.hhat[i], W, H, pad);
       svgEl("path", { d: `M${x - 3},${y - 3}L${x + 3},${y + 3}M${x - 3},${y + 3}L${x + 3},${y - 3}`, stroke: P.mute2, "stroke-width": 1.2 }, svg);
@@ -106,7 +106,7 @@ export function groupsFigure(slot, detailsSlot, ctx, runsData, gate) {
     }
     if (un.length) {
       const t = svgEl("text", { x: W - 4, y: 14, "text-anchor": "end", class: "nl-corner" }, svg);
-      t.textContent = `× ${un.length} with no resolved path to an input`;
+      t.textContent = `× ${un.length} lost (no live path to an input)`;
     }
   }
 
@@ -147,13 +147,13 @@ export function groupsFigure(slot, detailsSlot, ctx, runsData, gate) {
       keyItem(`<circle cx="8" cy="8" r="6" fill="none" stroke="${P.fg}" stroke-width="1.4"/>`,
         run.predicted ? "valid top solutions of equation (10)" : "top eigenvector of each group's own block (a check, not a prediction)"),
       ...(run.linear ? [keyItem(`<path d="M8 1.5L14.5 8L8 14.5L1.5 8Z" fill="none" stroke="${P.fg}" stroke-width="1.3" stroke-dasharray="3 2"/>`, "linear network, same start and inputs")] : []),
-      ...(run.unresolved.length ? [keyItem(`<path d="M4 4L12 12M4 12L12 4" stroke="${P.mute2}" stroke-width="1.4"/>`, "no resolved path to an input")] : []));
+      ...(run.lost.length ? [keyItem(`<path d="M4 4L12 12M4 12L12 4" stroke="${P.mute2}" stroke-width="1.4"/>`, "lost: no live path to an input")] : []));
     const gl = run.groups.map((g, k) => `<span class="swatch round" style="--sw:${groupColor(g)}"></span>${g.n} on ${mixLabel(g.h)}, $\\theta_{\\rm eff} = ${fx(g.theta_eff)}$` +
       (g.nearest_part ? ` (equation 10: ${fx(g.nearest_part.theta_eff_pred)})` : "")).join(" · ");
     const ll = run.linear ? run.linear.groups.map(g => `${g.n} on ${mixLabel(g.h)}`).join(", ") : null;
     readout.innerHTML = `<p>Rectifying, $\\theta = ${run.theta}$: ${gl || "no group"}` +
-      (run.unresolved.length ? `; ${run.unresolved.length} with no resolved path to an input` : "") + ".</p>" +
-      (ll ? `<p>Linear network, same start and inputs: ${ll}${run.linear.unresolved ? `; ${run.linear.unresolved} unresolved` : ""}.</p>` : "");
+      (run.lost.length ? `; ${run.lost.length} lost (no live path to an input)` : "") + ".</p>" +
+      (ll ? `<p>Linear network, same start and inputs: ${ll}${run.linear.lost ? `; ${run.linear.lost} lost` : ""}.</p>` : "");
     ui.renderMath(readout);
   }
   draw();
@@ -168,62 +168,68 @@ function groupsDetails(el, gate) {
   const H = gate.headline, c = gate.config;
   const e = x => ui.fmt(x, 2);
   const hom = H.homog, het = H.heterog, hard = H.hard, chk = H.checks;
-  const un = het.unresolved_runs;
-  const rng = (arr, f) => `${fx(Math.min(...arr.map(f)), 2)}–${fx(Math.max(...arr.map(f)), 2)}`;
+  const cl = het.lost_runs.filter(u => u.clique).map(u => u.clique);
+  const rng = (arr, f, d = 2) => `${fx(Math.min(...arr.map(f)), d)}–${fx(Math.max(...arr.map(f)), d)}`;
   const rows = gate.summary.filter(r => r.pot !== "hard").map(r => `<tr><td>${COV[r.key]}, θ = ${r.theta}</td><td>${r.pot === "homog" ? "one threshold" : "spread"}</td>` +
-    `<td class="num">${r.groups.join(", ")}</td><td class="num">${r.unresolved.join(", ")}</td><td class="num">${r.linear_groups.join(", ")}</td></tr>`).join("");
+    `<td class="num">${r.groups.join(", ")}</td><td class="num">${r.lost.join(", ")}</td><td class="num">${r.linear_groups.join(", ")}</td><td class="num">${r.linear_lost.join(", ")}</td></tr>`).join("");
   el.innerHTML = `
   <p>Each run: $N = ${c.N}$ neurons, $B = 3$ inputs, complete potential wiring, the rule (<a href="#hebb/hebb-nonlinear-eq-rule">5</a>)
   with $\\lambda = ${c.params.lam}$ on a bank of ${ui.fmtInt(c.bank.S)} Gaussian stimuli (scrambled Sobol points, completed
-  antithetically and whitened so that the bank's second moment is exactly $\\Sigma_g$), projected Euler with $dt = ${c.params.dt}$ and
-  floor $f = ${e(c.params.wmin)}$ from a random start (seeds ${c.seeds.join(", ")}), stopped when the projected
-  drift is below $${e(c.target_drift)}$. Equilibria: semismooth Newton on the piecewise-linear node equations, stopped at a
-  gradient of $10^{-10}$ (largest node-equation residual at the end states ${e(Math.max(hom.node_residual, het.node_residual, hard.node_residual))}).
-  Groups: single linkage on the normalised average local embedding $\\bar h_i/\\mathbf 1^\\top\\bar h_i$ of the neurons that
-  have a resolved path to an input; the dot is the group's mean of these. The linear network is trained from the same start
-  on the same bank. The figure replays seed 1; its right panel shows up to eight members per group on the slice of stimuli
+  antithetically and whitened so that the bank's second moment is exactly $\\Sigma_g$), projected Euler with $dt = ${c.params.dt}$
+  (weights kept non-negative, no minimum conductance) from a random start (seeds ${c.seeds.join(", ")}), stopped when the largest
+  drift is below $${e(c.target_drift)}$. A synapse is live when $\\lambda w$ exceeds that drift and dormant otherwise; a neuron
+  is lost when no path of live synapses joins it to an input. Equilibria are exact: semismooth Newton on the piecewise-linear
+  node equations, each step solved without cancellation and accepted only when its activity pattern is self-consistent
+  (largest node-equation residual at the end states ${e(Math.max(hom.node_residual, het.node_residual, hard.node_residual))}).
+  Groups: single linkage on the normalised average local embedding $\\bar h_i/\\mathbf 1^\\top\\bar h_i$ of the neurons that are
+  not lost; the dot is the group's mean of these. The linear network is trained from the same start on the same bank. The
+  figure replays seed 1; its right panel shows up to eight members per group on the slice of stimuli
   $g = x\\,\\Sigma_g h/(h^\\top\\Sigma_g h)$, along which $h\\cdot g = x$.</p>
   <p><b>One threshold</b> ($t = 0$, $k_{lo} = 3$, $k_{hi} = 0$): ${hom.runs} runs (3 seeds × 7 settings), all converged,
   ${hom.groups} groups. Members are copies to numerical precision (largest root-mean-square difference between members'
-  responses ${e(hom.max_resp_diam)}). Each group satisfies (<a href="#hebb/hebb-nonlinear-eq-group">10</a>) to
+  responses ${e(hom.max_resp_diam)}), and no live synapse joins two groups (${hom.between_group_live} in all runs), so every group
+  is an isolated group of copies. Each satisfies (<a href="#hebb/hebb-nonlinear-eq-group">10</a>) to
   ${e(hom.max_identity_residual)} and lies within ${e(hom.max_nearest_part_l1)} (L1, both its mean input-weight direction and
   its plotted point) of a valid top solution, with conductance $a$ within ${e(hom.max_a_diff)} of it. Thresholds are raised by
   $\\theta_{\\rm eff}/\\theta = ${fx(hom.theta_eff_over_theta[0], 2)}$–$${fx(hom.theta_eff_over_theta[1], 2)}$
   (${fx(hard.theta_eff_over_theta[0], 2)}–${fx(hard.theta_eff_over_theta[1], 2)} with $k_{lo} = 20$, ${hard.runs} runs, seed 1,
   same checks to ${e(hard.max_nearest_part_l1)}). Counted per run, ${hom.predicted_occupied} of the ${hom.predicted_valid_top}
   valid top solutions get a group; of the ${hom.distinct_parts} distinct ones (setting and support), ${hom.distinct_parts_occupied}
-  get a group in at least one seed. As in section 3, every group sits on a predicted part but not every part gets a group. No
-  neuron is left without a resolved path to an input (${hom.unresolved} of ${hom.neurons}).</p>
+  get a group in at least one seed. ${hom.lost} of ${hom.neurons} neurons end lost, in ${hom.runs_with_lost} runs, all at
+  $\\theta = ${hom.lost_thetas.join("$ or $")}$. Every one of them has all its synapses dormant: none of its products reaches
+  $\\theta$ (its largest input moment is at least ${fx(Math.min(...hom.lost_runs.map(u => u.theta - u.max_input_moment)), 2)}
+  below $\\theta$), so its weights only decay.</p>
   <p><b>Spread thresholds</b> ($t_i \\sim \\mathcal N(0, ${c.potentials.heterog.t_sd}^2)$, $k_{lo} = 3$): ${het.runs} runs, all
-  converged, ${het.groups} groups. Members' normalised local embeddings nearly coincide (L1 spread at most ${fx(het.max_h_diam, 3)}),
-  but their total gains differ by up to ${fx(het.max_gain_spread, 2)}, their input-weight directions by up to
-  ${fx(het.max_wdir_diam, 2)} (lateral synapses make up the difference) and their responses by up to ${fx(het.max_resp_diam, 2)}
-  (root-mean-square responses ${fx(het.rms_range[0], 2)}–${fx(het.rms_range[1], 2)}). They are not copies, so
-  (<a href="#hebb/hebb-nonlinear-eq-group">10</a>) does not apply; the rings here are built from each group's own trained support
-  and average gain $\\mathbf 1^\\top\\bar h$ (in place of $\\kappa a$), as a consistency check rather than a prediction. For the
-  ${het.multi_input_groups} groups on two or more inputs the dot lies within ${e(het.multi_max_dist_to_top)} (L1) of that ring
-  (a group on a single input sits at the vertex by construction), and that ring is always the top eigenvector of its block.</p>
-  <p>${het.unresolved} of ${het.neurons} neurons with spread thresholds end with no resolved path to an input, all at
-  $\\theta = 0.35$ (pair and triangle, every seed: ${un.map(u => u.n).join(", ")} neurons). They are not dying: each set is wired to
-  itself by live lateral synapses while every one of its input synapses sits at the floor. The potentials of its members pull
-  the common voltage up towards the highest threshold among them, and above it weak floor-level connections to the inputs and
-  to the rest of the network select it (mean
-  voltage ${rng(un, u => u.mean_F)} against a highest threshold of ${rng(un, u => u.t_max)}), so the mutual moments
-  (${rng(un, u => u.mean_FF)}) stay above $\\theta$ while every input moment (at most
-  ${fx(Math.max(...un.map(u => u.max_input_moment)), 2)}) is below it. With zero floor such a set is not grounded and its voltage
-  above that threshold is not determined: it lies outside the hypotheses of the derivation.</p>
-  <p><b>Linear network</b> on the same inputs: ${H.linear.runs} runs (one per setting and seed), all converged, no unresolved
-  neuron. <b>Checks:</b> at floor $${e(chk.second_floor)}$ (${chk.floor_runs} runs, both potentials, seed 1) and at
-  $dt = ${chk.half_dt}$ (${chk.dt_runs} runs, one threshold, seed 1), ${chk.floor_same} of ${chk.floor_runs} and ${chk.dt_same} of
-  ${chk.dt_runs} runs end with the same group memberships, supports and unresolved neurons, and group directions move by at most
-  ${e(chk.max_wdir_change)} (L1). On an independent bank of ${ui.fmtInt(c.eval_bank.S)} iid Gaussian stimuli the fixed-point
-  equation of every live synapse is off by at most ${fx(Math.max(hom.eval_max_live_err, het.eval_max_live_err), 3)}, an observed
-  discrepancy that includes the finite-bank error of training, the sampling error of the independent bank and numerical
-  tolerance. (With $t = 0$ the antithetic training bank makes
-  (<a href="#hebb/hebb-nonlinear-eq-stein">9</a>) hold exactly on it for copies, so the independent bank is the real test.)
-  Source: <code>hebb/hebb1/nonlinear_gate.py</code>, run on Modal by <code>nonlinear_modal.py</code>; data
+  converged, ${het.groups} groups, again with no live synapse between groups. Members' normalised local embeddings nearly
+  coincide (L1 spread at most ${fx(het.max_h_diam, 3)}), but their total gains differ by up to ${fx(het.max_gain_spread, 2)},
+  their input-weight directions by up to ${fx(het.max_wdir_diam, 2)} (lateral synapses make up the difference) and their
+  responses by up to ${fx(het.max_resp_diam, 2)} (root-mean-square responses ${fx(het.rms_range[0], 2)}–${fx(het.rms_range[1], 2)}).
+  They are not copies, so (<a href="#hebb/hebb-nonlinear-eq-group">10</a>) does not apply; the rings here are built from each
+  group's own trained support and average gain $\\mathbf 1^\\top\\bar h$ (in place of $\\kappa a$), as a consistency check rather
+  than a prediction. For the ${het.multi_input_groups} groups on two or more inputs the dot lies within
+  ${e(het.multi_max_dist_to_top)} (L1) of that ring (a group on a single input sits at the vertex by construction), and the ring
+  is always the top eigenvector of its block.</p>
+  <p>With spread thresholds ${het.lost} of ${het.neurons} neurons end lost, in ${het.runs_with_lost} runs at
+  $\\theta = ${het.lost_thetas.join("$ or $")}$. ${het.lost_all_dormant} have every synapse dormant. The other ${het.lost_in_cliques}
+  sit in ${cl.length} sets (of ${cl.map(u => u.n).join(", ")} neurons) wired to each other by live lateral synapses while every
+  input synapse is dormant (input conductance at most ${e(Math.max(...cl.map(u => u.input_conductance_max)))} when the run
+  stopped): the potentials hold them up. Below the highest threshold among its members a set is pulled up towards that
+  threshold, which keeps the products of its wired members above $\\theta$ (at least ${rng(cl, u => u.min_live_product)};
+  mean voltage ${rng(cl, u => u.mean_F)} against a highest threshold of ${rng(cl, u => u.t_max)}); only on the
+  ${rng(cl, u => 100 * u.above_tmax_fraction, 0)}% of stimuli that lift every member above its threshold does a set follow the
+  input mixture its decaying input synapses keep. Every input moment stays below $\\theta$ (at most
+  ${fx(Math.max(...cl.map(u => u.max_input_moment)), 2)}), so such a set never regains an input. It keeps a positive path to the inputs but no live one, so the derivation, which assumes a grounded network of live
+  synapses, does not describe it.</p>
+  <p><b>Linear network</b> on the same inputs: ${H.linear.runs} runs (one per setting and seed), all converged, ${H.linear.lost}
+  lost neurons. <b>Checks:</b> at $dt = ${chk.half_dt}$ (${chk.dt_runs} runs, both potentials, seed 1), ${chk.dt_same} of
+  ${chk.dt_runs} end with the same group memberships, supports and lost neurons. On an independent bank of
+  ${ui.fmtInt(c.eval_bank.S)} iid Gaussian stimuli the fixed-point equation of every live synapse is off by at most
+  ${fx(Math.max(hom.eval_max_live_err, het.eval_max_live_err), 3)}, an observed discrepancy that includes the finite-bank error
+  of training, the sampling error of the independent bank and numerical tolerance. (With $t = 0$ the antithetic training bank
+  makes (<a href="#hebb/hebb-nonlinear-eq-stein">9</a>) hold exactly on it for copies, so the independent bank is the real
+  test.) Source: <code>hebb/hebb1/nonlinear_gate.py</code>, run on Modal by <code>nonlinear_modal.py</code>; data
   <code>data/hebb/nonlinear/</code>.</p>
-  <div class="table-scroll"><table class="data"><thead><tr><th>inputs</th><th>thresholds</th><th>groups (3 seeds)</th><th>no resolved path</th><th>linear: groups</th></tr></thead>
+  <div class="table-scroll"><table class="data"><thead><tr><th>inputs</th><th>thresholds</th><th>groups (3 seeds)</th><th>lost</th><th>linear: groups</th><th>linear: lost</th></tr></thead>
   <tbody>${rows}</tbody></table></div>`;
   ui.renderMath(el);
 }
@@ -237,13 +243,13 @@ export function skewFigure(slot, detailsSlot, ctx, gate) {
     onChange: v => { th = v; ctx.setParams({ skew: v === "0.35" ? null : v }); draw(); } });
   const box = ui.h("div"), out = ui.h("p", { class: "nl-readout" });
   slot.append(ui.h("div", { class: "nl-controls" }, seg.el), box, out);
-  const labels = ["g₁ skewed up", "g₂ Gaussian", "g₃ skewed down", "no resolved path"];
+  const labels = ["g₁ skewed up", "g₂ Gaussian", "g₃ skewed down", "lost"];
   const chart = barChart(box, { labels, height: 210, ylabel: "neurons (3 seeds)", series: [] });
   function draw() {
     const e = S[th];
     chart.update({ series: [
-      { name: "linear", values: [...e.lin, e.lin_unresolved], color: P.mute },
-      { name: "rectifying", values: [...e.rect, e.rect_unresolved], color: P.cat[1] },
+      { name: "linear", values: [...e.lin, e.lin_lost], color: P.mute },
+      { name: "rectifying", values: [...e.rect, e.rect_lost], color: P.cat[1] },
     ], yrange: [0, 90] });
     const ex = e.pred.map((p, b) => `${gname(b)}: $p_${b + 1} = ${fx(p.p, 2)}$ ${p.exists ? `(a = ${fx(p.a)})` : "(none)"}`).join(", ");
     out.innerHTML = `At $\\theta = ${th}$ equation (<a href="#hebb/hebb-nonlinear-eq-skew">12</a>) allows rectifying copies on ${ex}.`;
@@ -261,8 +267,9 @@ export function skewFigure(slot, detailsSlot, ctx, gate) {
     and ${span(a.rect_a[1])} on $g_2$ at $\\theta = 0.35$ (equation 12: ${fx(a.pred[0].a)} and ${fx(a.pred[1].a)}),
     ${span(b.rect_a[0])} on $g_1$ at $\\theta = 0.55$ (${fx(b.pred[0].a)}). Stein's identity fails for these skewed inputs:
     for the skewed groups $\\mathbb E[gF]$ differs from $C\\,\\mathbb E[\\nabla F]$ by up to ${fx(Math.max(a.stein_violation, b.stein_violation), 2)},
-    against at most ${fx(gate.headline.heterog.max_stein_bank_err, 3)} in the Gaussian runs. At $\\theta = 0.55$,
-    ${b.unres_all_pinned} of the ${b.rect_unresolved} rectifying neurons without a resolved path have every synapse at the floor.</p>`;
+    against at most ${fx(gate.headline.heterog.max_stein_bank_err, 3)} in the Gaussian runs. Of the lost rectifying neurons
+    (${a.rect_lost} at $\\theta = 0.35$, ${b.rect_lost} at $0.55$), ${(a.lost_all_dormant || 0) + (b.lost_all_dormant || 0)} have every
+    synapse dormant, decaying.</p>`;
     ui.renderMath(detailsSlot);
   }
 }

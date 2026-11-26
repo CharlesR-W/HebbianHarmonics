@@ -5,8 +5,10 @@ Units (each independent; run on Modal by hebb/hebb1/nonlinear_modal.py, or one a
          zero floor, and measure E[g F], E[F^2], kappa and the between-group moments on an independent iid Gaussian
          bank of 2e6 inputs (no Stein's lemma in the measurement).
   limit  gate (i): the V = 0 limit (klo -> 0) of the exact solutions, against the linear parts.
-  train  gate (ii): unrestricted training of N = 30 neurons from random starts under the canonical rule on a
-         Gaussian bank (and, from the same start on the same inputs, the linear network); analysis of the end state.
+  train  gate (ii): unrestricted training of N = 30 neurons from random starts under the canonical rule (zero floor,
+         as in the engines) on a Gaussian bank (and, from the same start on the same inputs, the linear network);
+         analysis of the end state. The same starts are also run with round 1's positive floor 1e-8 on every synapse,
+         only to count revivals (hebb/hebb1/compare.py's measure) and compare end states.
   skew   non-Gaussian inputs with equal covariance (skewed up / Gaussian / skewed down), trained the same way.
 
 Commands (repo root):
@@ -35,6 +37,7 @@ BASE = core.canonical_params()                      # rect, lam = 1, wmin = 1e-8
 N, S_BANK, EVAL_N = 30, 2048, 200_000
 K_SOFT, K_HARD, T_SD = 3.0, 20.0, 0.4
 RES, MAX_TIME, LIVE_TOL = 1e-7, 400.0, 1e-6
+OLD_FLOOR = 1e-8              # the positive floor of round 1, rerun only to measure revivals (hebb/hebb1/compare.py)
 SEEDS = (1, 2, 3)
 SKEW_SIGNS = (1, 0, -1)
 
@@ -63,8 +66,8 @@ def units():
         for kind in ('homog', 'heterog'):
             for seed in SEEDS:
                 out.append(dict(kind='train', key=key, theta=th, pot=kind, seed=seed, floor=BASE.wmin, dt=BASE.dt))
-            out.append(dict(kind='train', key=key, theta=th, pot=kind, seed=1, floor=100 * BASE.wmin, dt=BASE.dt))
-        out.append(dict(kind='train', key=key, theta=th, pot='homog', seed=1, floor=BASE.wmin, dt=BASE.dt / 2))
+                out.append(dict(kind='train', key=key, theta=th, pot=kind, seed=seed, floor=OLD_FLOOR, dt=BASE.dt))
+            out.append(dict(kind='train', key=key, theta=th, pot=kind, seed=1, floor=BASE.wmin, dt=BASE.dt / 2))
         out.append(dict(kind='train', key=key, theta=th, pot='hard', seed=1, floor=BASE.wmin, dt=BASE.dt))
     for th in (.35, .55):
         for seed in SEEDS:
@@ -132,17 +135,17 @@ def eval_moments(Wii, Wib, pot, sampler, n, chunk=20_000):
 
 
 def drift_report(Wii, Wib, Mii, Mib, P, cls, Cii, Cib, r):
-    """Fixed-point equations re-evaluated with other moments: resolved-live |moment - theta - lam w| and pinned
-    moment - theta - lam f (should be <= r)."""
+    """Fixed-point equations re-evaluated with other moments: resolved-live |moment - theta - lam w|, and for dormant
+    (or pinned) synapses the excess moment - theta - lam w (should be <= r)."""
     out = {}
     for name, W, M, Cm, code in (('ii', Wii, Mii, Cii, cls['ii']), ('ib', Wib, Mib, Cib, cls['ib'])):
         live = code == 2
-        pin = code == 1
+        pin = (code == 1) | (code == 4)
         if name == 'ii':
             live = np.triu(live, 1); pin = np.triu(pin, 1)
         out[f'live_{name}'] = int(live.sum())
         out[f'max_live_err_{name}'] = float(np.abs(Cm - P.theta - P.lam * W)[live].max()) if live.any() else None
-        out[f'max_pinned_excess_{name}'] = float((Cm - P.theta - P.lam * W)[pin].max()) if pin.any() else None
+        out[f'max_dormant_excess_{name}'] = float((Cm - P.theta - P.lam * W)[pin].max()) if pin.any() else None
     return out
 
 
@@ -206,9 +209,10 @@ def analyse_nonlinear(state, G, P, pot, Sigma, r, tpot, eval_sampler, rng_seed):
     hhat = hbar / m[:, None]
     a = Wib.sum(1)
     wdir = Wib / a[:, None]
-    cls = core.classify_synapses(Wii, Wib, Mii, Mib, P, r, tol=LIVE_TOL)
-    unres = np.zeros(N, bool); unres[cls['unresolved_neurons']] = True
-    pinned_all = ((cls['ii'] == 1) | (Mii == 0)).all(1) & ((cls['ib'] == 1) | (Mib == 0)).all(1)
+    cls = NC.classify(Wii, Wib, Mii, Mib, P, r, tol=LIVE_TOL)
+    unres = np.zeros(N, bool); unres[cls['lost']] = True          # lost: no resolved-live path to an input
+    dorm = (cls['ii'] == 4) | (cls['ii'] == 1) | (Mii == 0) | np.eye(N, dtype=bool)
+    pinned_all = dorm.all(1) & ((cls['ib'] == 4) | (cls['ib'] == 1) | (Mib == 0)).all(1)
     gs = groups_of(hhat, ~unres)
     lab = -np.ones(N, int)
     parts = T.all_parts(Sigma, P.theta, P.lam, tpot, only_valid=True) if tpot is not None else None
@@ -254,20 +258,33 @@ def analyse_nonlinear(state, G, P, pot, Sigma, r, tpot, eval_sampler, rng_seed):
             for gj in gs[i + 1:]:
                 mask[np.ix_(gi, gj)] = True
         cross_m = float(Cii[mask].max())
-        cross_cls = {str(c): int((cls['ii'][mask] == c).sum()) for c in (1, 2, 3)}
-    # neurons with no resolved path to an input: dying (every synapse pinned) or a laterally wired clique whose input
-    # synapses are all pinned (its voltages are then held by the potentials, not by the inputs)
+        cross_cls = {str(c): int((cls['ii'][mask] == c).sum()) for c in (1, 2, 3, 4)}
+    # lost neurons (no resolved-live path to an input): decaying (every synapse dormant) or a laterally wired clique whose
+    # input synapses are all dormant (its voltages are then held up by the potentials, not driven by the inputs)
     ui = np.flatnonzero(unres)
     unres_stats = None
     if len(ui):
         live_lat = np.triu(cls['ii'][np.ix_(ui, ui)] == 2, 1)
         off = ~np.eye(len(ui), dtype=bool)
-        unres_stats = dict(n=int(len(ui)), all_pinned=int(pinned_all[ui].sum()), live_laterals_among=int(live_lat.sum()),
+        unres_stats = dict(n=int(len(ui)), all_dormant=int(pinned_all[ui].sum()), live_laterals_among=int(live_lat.sum()),
                            live_laterals_to_resolved=int((cls['ii'][np.ix_(ui, np.flatnonzero(~unres))] == 2).sum()),
                            mean_F=float(U[:, ui].mean()), sd_F=float(U[:, ui].std(0).mean()),
                            mean_FF=float(Cii[np.ix_(ui, ui)][off].mean()) if len(ui) > 1 else None,
                            max_input_moment=float(Cib[ui].max()), t_min=float(pot.t[ui].min()), t_max=float(pot.t[ui].max()),
-                           max_t_all=float(pot.t.max()), input_conductance_max=float(a[ui].max()))
+                           max_t_all=float(pot.t.max()), input_conductance_max=float(a[ui].max()),
+                           lateral_max=float(Wii[np.ix_(ui, ui)].max()) if len(ui) > 1 else 0.0,
+                           above_tmax_fraction=float((U[:, ui].min(1) >= pot.t[ui].max()).mean()),
+                           wdir=_r(wdir[ui].mean(0)), permanently_lost=int(np.isin(ui, cls['permanently_lost']).sum()))
+        # the lost neurons wired to each other by live lateral synapses (a clique held up by its potentials)
+        live_any = (cls['ii'][np.ix_(ui, ui)] == 2).any(1)
+        ci = ui[live_any]
+        if len(ci):
+            lp = np.triu(cls['ii'][np.ix_(ci, ci)] == 2, 1)
+            unres_stats['clique'] = dict(n=int(len(ci)), mean_F=float(U[:, ci].mean()), t_max=float(pot.t[ci].max()),
+                                         live_pairs=int(lp.sum()), min_live_product=float(Cii[np.ix_(ci, ci)][lp].min()),
+                                         max_input_moment=float(Cib[ci].max()), input_conductance_max=float(a[ci].max()),
+                                         above_tmax_fraction=float((U[:, ci].min(1) >= pot.t[ci].max()).mean()),
+                                         below_tmax_mean=float(np.mean(U[:, ci].mean(1) < pot.t[ci].max())))
     # predicted parts occupied
     occ = None
     if parts is not None:
@@ -286,23 +303,23 @@ def analyse_nonlinear(state, G, P, pot, Sigma, r, tpot, eval_sampler, rng_seed):
         if pot.t.any():
             pick = sorted(pick, key=lambda i: pot.t[i])
         curves.append(dict(members=[int(i) for i in pick], **curves_for(Wii, Wib, pot, Sigma, np.asarray(g['h']), pick)))
-    return dict(groups=groups, n_groups=len(groups), n_unresolved=int(unres.sum()), n_all_pinned=int(pinned_all.sum()),
-                node_residual=eq_res,
-                unresolved=np.flatnonzero(unres).tolist(), unresolved_stats=unres_stats, labels=lab.tolist(),
+    return dict(groups=groups, n_groups=len(groups), n_lost=int(unres.sum()), n_all_dormant=int(pinned_all.sum()),
+                n_permanently_lost=len(cls['permanently_lost']), node_residual=eq_res,
+                lost=np.flatnonzero(unres).tolist(), lost_stats=unres_stats, labels=lab.tolist(),
                 neurons=dict(hhat=_r(hhat, 6), wdir=_r(wdir, 6), a=_r(a, 6), gain=_r(m, 6), t=_r(pot.t, 6)),
                 cross_moment_max=cross_m, cross_classes=cross_cls,
                 predicted=[dict(S=p['S'], h=_r(p['h']), a=p['a'], theta_eff=p['theta_eff'], kappa_a=p['kappa'] * p['a'],
                                 top=p['top'], gap=p['gap'], margin=p['margin'], EF=p['EF'], EF2=p['EF2']) for p in parts] if parts is not None else None,
                 predicted_occupied=occ, bank_check=bank, eval_check=ev, curves=curves,
-                classes=dict(ii={str(c): int(np.triu(cls['ii'] == c, 1).sum()) for c in (1, 2, 3)},
-                             ib={str(c): int((cls['ib'] == c).sum()) for c in (1, 2, 3)}))
+                classes=dict(ii={str(c): int(np.triu(cls['ii'] == c, 1).sum()) for c in (1, 2, 3, 4)},
+                             ib={str(c): int((cls['ib'] == c).sum()) for c in (1, 2, 3, 4)}))
 
 
 def analyse_linear(state, C, P, r, Sigma):
     Wii, Wib, Mii, Mib = state
-    H = core.harmonic(Wii, Wib)
     cls = core.classify_synapses(Wii, Wib, Mii, Mib, P, r, tol=LIVE_TOL)
-    unres = np.zeros(len(H), bool); unres[cls['unresolved_neurons']] = True
+    H = cls['H'] if P.wmin == 0 else core.harmonic(Wii, Wib)
+    unres = np.zeros(len(H), bool); unres[cls['unresolved_neurons']] = True      # = lost_neurons at zero floor
     gs = groups_of(H, ~unres)
     parts = enumerate_fast(Sigma, P.theta, only_stable=True)
     groups = []
@@ -315,7 +332,7 @@ def analyse_linear(state, C, P, r, Sigma):
     lab = -np.ones(len(H), int)
     for k, idx in enumerate(gs):
         lab[idx] = k
-    return dict(groups=groups, n_groups=len(groups), n_unresolved=int(unres.sum()), labels=lab.tolist(), H=_r(H, 6),
+    return dict(groups=groups, n_groups=len(groups), n_lost=int(unres.sum()), labels=lab.tolist(), H=_r(H, 6),
                 predicted=[dict(S=p['S'], h=_r(p['h']), c=p['c']) for p in parts], predicted_occupied=occ)
 
 
@@ -326,10 +343,13 @@ def train_unit(u):
     start = core.create_state(N, len(Sigma), seed=u['seed'])
     pot = pot_of(u['pot'], N, u['seed'])
     t0 = time.time()
-    st, n, r, _ = NC.train(start, G, P, pot, max_time=MAX_TIME, target=RES)
+    track = {}
+    NC.STATS['fallback_samples'] = 0; NC.STATS['lu_fallbacks'] = 0
+    st, n, r, _ = NC.train(start, G, P, pot, max_time=MAX_TIME, target=RES, track=track)
     secs = time.time() - t0
     rng = np.random.default_rng(10_000 + u['seed'])
-    res = dict(unit=u, steps=n, time=n * P.dt, residual=r, converged=bool(r < RES), seconds=secs,
+    res = dict(unit=u, steps=n, time=n * P.dt, residual=r, converged=bool(r < RES), seconds=secs, revival=track,
+               solver_fallback_samples=NC.STATS['fallback_samples'], solver_lu_fallbacks=NC.STATS['lu_fallbacks'],
                nonlinear=analyse_nonlinear(st, G, P, pot, Sigma, r, theory_pot(u['pot']),
                                            lambda k: iid_gauss(Sigma, k, rng), u['seed']))
     if u['floor'] == BASE.wmin and u['dt'] == BASE.dt and u['pot'] in ('homog', 'heterog'):
@@ -522,7 +542,9 @@ def make_headline(train, iso, limit, skew):
         assert all(g['rescaled'] for g in gs), 'a group without a resolved support'
         d = dict(runs=len(rs), converged=sum(r['converged'] for r in rs), groups=len(gs), max_steps=max(r['steps'] for r in rs),
                  max_residual=max(r['residual'] for r in rs), node_residual=max(r['nonlinear']['node_residual'] for r in rs),
-                 unresolved=sum(r['nonlinear']['n_unresolved'] for r in rs), neurons=N * len(rs),
+                 lost=sum(r['nonlinear']['n_lost'] for r in rs), neurons=N * len(rs),
+                 permanently_lost=sum(r['nonlinear']['n_permanently_lost'] for r in rs),
+                 solver_fallback_samples=sum(r['solver_fallback_samples'] for r in rs),
                  max_resp_diam=max(g['resp_diam'] for g in gs), max_wdir_diam=max(g['wdir_l1_diam'] for g in gs),
                  max_h_diam=max(g['h_l1_diam'] for g in gs), rms_range=[min(g['rms'] for g in gs), max(g['rms'] for g in gs)],
                  max_gain_spread=max(g['gain_spread'] for g in gs),
@@ -555,38 +577,63 @@ def make_headline(train, iso, limit, skew):
                      predicted_valid_top=sum(sum(1 for p in r['nonlinear']['predicted'] if p['top']) for r in rs),
                      predicted_occupied=sum(sum(1 for p, o in zip(r['nonlinear']['predicted'], r['nonlinear']['predicted_occupied']) if p['top'] and o) for r in rs),
                      distinct_parts=len(pred_distinct), distinct_parts_occupied=len(occ_distinct))
-        else:
-            un = [(r['unit']['key'], r['unit']['theta'], r['unit']['seed'], r['nonlinear']['unresolved_stats']) for r in rs if r['nonlinear']['unresolved_stats']]
-            d.update(unresolved_runs=[dict(key=k, theta=t, seed=s, **st) for k, t, s, st in un])
+        un = [(r['unit']['key'], r['unit']['theta'], r['unit']['seed'], r['nonlinear']['lost_stats']) for r in rs if r['nonlinear']['lost_stats']]
+        d.update(lost_runs=[dict(key=k, theta=t, seed=s, **st) for k, t, s, st in un],
+                 lost_all_dormant=sum(st['all_dormant'] for *_, st in un),
+                 lost_in_cliques=sum(st['n'] - st['all_dormant'] for *_, st in un),
+                 lost_thetas=sorted({t for _, t, _, _ in un}),
+                 between_group_live=sum(int(r['nonlinear']['cross_classes'].get('2', 0)) for r in rs),
+                 runs_with_lost=len(un))
         H[kind] = d
     lin = {(r['unit']['key'], r['unit']['theta'], r['unit']['seed']): r['linear'] for r in canon if 'linear' in r}
-    H['linear'] = dict(runs=len(lin), unresolved=sum(x['n_unresolved'] for x in lin.values()), converged=sum(x['converged'] for x in lin.values()))
-    # floor and step checks (seed 1): same members, supports and unresolved neurons?
+    H['linear'] = dict(runs=len(lin), lost=sum(x['n_lost'] for x in lin.values()), converged=sum(x['converged'] for x in lin.values()))
+    # step check (seed 1, zero floor): same members, supports and lost neurons at dt / 2?
     def sig(r):
         nl = r['nonlinear']
-        return (sorted((tuple(sorted(g['members'])), tuple(g['support'])) for g in nl['groups']), tuple(sorted(nl['unresolved'])))
-    ref = {(r['unit']['key'], r['unit']['theta'], r['unit']['pot']): r for r in canon if r['unit']['seed'] == 1}
-    chk = dict(floor=[0, 0], dt=[0, 0], max_wdir_change=0.0)
+        return (sorted((tuple(sorted(g['members'])), tuple(g['support'])) for g in nl['groups']), tuple(sorted(nl['lost'])))
+    ref = {(r['unit']['key'], r['unit']['theta'], r['unit']['pot'], r['unit']['seed']): r for r in canon}
+    dt_runs = dt_same = 0; max_change = 0.0
     for r in train:
         u = r['unit']
-        if (u['floor'], u['dt']) == (BASE.wmin, BASE.dt) or (u['key'], u['theta'], u['pot']) not in ref:
+        if u['floor'] != BASE.wmin or u['dt'] == BASE.dt:
             continue
-        which = 'floor' if u['floor'] != BASE.wmin else 'dt'
-        r0 = ref[(u['key'], u['theta'], u['pot'])]
-        same = sig(r) == sig(r0)
-        chk[which][0] += 1; chk[which][1] += int(same)
-        if same:
+        r0 = ref[(u['key'], u['theta'], u['pot'], u['seed'])]
+        dt_runs += 1
+        if sig(r) == sig(r0):
+            dt_same += 1
             m0 = {tuple(sorted(g['members'])): g['wdir'] for g in r0['nonlinear']['groups']}
             for g in r['nonlinear']['groups']:
-                chk['max_wdir_change'] = max(chk['max_wdir_change'], float(np.abs(np.subtract(g['wdir'], m0[tuple(sorted(g['members']))])).sum()))
-    H['checks'] = dict(floor_runs=chk['floor'][0], floor_same=chk['floor'][1], dt_runs=chk['dt'][0], dt_same=chk['dt'][1],
-                       max_wdir_change=chk['max_wdir_change'], second_floor=100 * BASE.wmin, half_dt=BASE.dt / 2,
+                max_change = max(max_change, float(np.abs(np.subtract(g['wdir'], m0[tuple(sorted(g['members']))])).sum()))
+    H['checks'] = dict(dt_runs=dt_runs, dt_same=dt_same, max_wdir_change=max_change, half_dt=BASE.dt / 2,
                        dt_pots=sorted({r['unit']['pot'] for r in train if r['unit']['dt'] != BASE.dt}))
+    # the positive floor of round 1 against zero floor, same starts: revivals without a positive drive, and end states
+    fl = {}
+    for kind in ('homog', 'heterog'):
+        e = dict(pairs=0, same_end=0, floor_revived_no_drive=0, floor_runs_affected=0, zero_revived_no_drive=0,
+                 zero_runs_affected=0, floor_revived=0, zero_revived=0, floor_lost=0, zero_lost=0, differing=[])
+        for r in train:
+            u = r['unit']
+            if u['pot'] != kind or u['floor'] != OLD_FLOOR:
+                continue
+            r0 = ref[(u['key'], u['theta'], u['pot'], u['seed'])]
+            e['pairs'] += 1
+            same = sig(r) == sig(r0)
+            e['same_end'] += int(same)
+            if not same:
+                e['differing'].append(dict(key=u['key'], theta=u['theta'], seed=u['seed'],
+                                           zero=[g['n'] for g in r0['nonlinear']['groups']] + [-r0['nonlinear']['n_lost']],
+                                           floor=[g['n'] for g in r['nonlinear']['groups']] + [-r['nonlinear']['n_lost']]))
+            for tag, x in (('floor', r), ('zero', r0)):
+                nr = len(x['revival']['revived_without_positive_drive'])
+                e[f'{tag}_revived_no_drive'] += nr; e[f'{tag}_runs_affected'] += int(nr > 0)
+                e[f'{tag}_revived'] += len(x['revival']['revived']); e[f'{tag}_lost'] += x['nonlinear']['n_lost']
+        fl[kind] = e
+    H['floor_compare'] = dict(old_floor=OLD_FLOOR, **fl)
     sk = {}
     for r in skew:
         th = str(r['unit']['theta'])
         e = sk.setdefault(th, dict(runs=0, converged=0, rect=[0, 0, 0], lin=[0, 0, 0], rect_other=0, lin_other=0,
-                                   rect_unresolved=0, lin_unresolved=0, rect_a=[[], [], []], pred=r['single_input'], p_exact=r['p_exact']))
+                                   rect_lost=0, lin_lost=0, rect_a=[[], [], []], pred=r['single_input'], p_exact=r['p_exact']))
         e['runs'] += 1; e['converged'] += int(r['converged'] and r['linear']['converged'])
         for g in r['nonlinear']['groups']:
             if len(g['support']) == 1:
@@ -598,15 +645,15 @@ def make_headline(train, iso, limit, skew):
                 e['lin'][g['support'][0]] += g['n']
             else:
                 e['lin_other'] += g['n']
-        e['rect_unresolved'] += r['nonlinear']['n_unresolved']; e['lin_unresolved'] += r['linear']['n_unresolved']
+        e['rect_lost'] += r['nonlinear']['n_lost']; e['lin_lost'] += r['linear']['n_lost']
         e['eval_max_live_err'] = max(e.get('eval_max_live_err', 0), max(x for x in (r['nonlinear']['eval_check']['max_live_err_ib'],
                                                                                  r['nonlinear']['eval_check']['max_live_err_ii']) if x is not None))
         e['stein_violation'] = max(e.get('stein_violation', 0), max(g['stein_bank_err'] for g in r['nonlinear']['groups']))
-        st = r['nonlinear']['unresolved_stats']
+        st = r['nonlinear']['lost_stats']
         if st:
-            e['unres_all_pinned'] = e.get('unres_all_pinned', 0) + st['all_pinned']
-            e['unres_live_laterals'] = e.get('unres_live_laterals', 0) + st['live_laterals_among']
-            e['unres_max_input_moment'] = max(e.get('unres_max_input_moment', -1e9), st['max_input_moment'])
+            e['lost_all_dormant'] = e.get('lost_all_dormant', 0) + st['all_dormant']
+            e['lost_live_laterals'] = e.get('lost_live_laterals', 0) + st['live_laterals_among']
+            e['lost_max_input_moment'] = max(e.get('lost_max_input_moment', -1e9), st['max_input_moment'])
     for e in sk.values():
         e['rect_a'] = [[min(x), max(x)] if x else None for x in e['rect_a']]
     H['skew'] = sk
@@ -626,7 +673,7 @@ def assemble(parts_dir):
             if not rs:
                 continue
             row = dict(key=key, theta=th, pot=kind, runs=len(rs), converged=sum(r['converged'] for r in rs),
-                       groups=[r['nonlinear']['n_groups'] for r in rs], unresolved=[r['nonlinear']['n_unresolved'] for r in rs],
+                       groups=[r['nonlinear']['n_groups'] for r in rs], lost=[r['nonlinear']['n_lost'] for r in rs],
                        max_group_resp_diam=max((g['resp_diam'] for r in rs for g in r['nonlinear']['groups']), default=None),
                        max_identity_residual=max((g['identity']['residual'] for r in rs for g in r['nonlinear']['groups'] if 'identity' in g), default=None),
                        max_nearest_part_l1=max((g['nearest_part']['l1'] for r in rs for g in r['nonlinear']['groups'] if 'nearest_part' in g), default=None),
@@ -636,29 +683,30 @@ def assemble(parts_dir):
                        max_cross_moment=max((r['nonlinear']['cross_moment_max'] for r in rs if r['nonlinear']['cross_moment_max'] is not None), default=None),
                        eval_max_live_err=max((x for r in rs for x in (r['nonlinear']['eval_check']['max_live_err_ib'],
                                                                        r['nonlinear']['eval_check']['max_live_err_ii']) if x is not None), default=None),
-                       unresolved_detail=[r['nonlinear']['unresolved_stats'] for r in rs],
+                       lost_detail=[r['nonlinear']['lost_stats'] for r in rs],
                        linear_groups=[r['linear']['n_groups'] for r in rs if 'linear' in r],
-                       linear_unresolved=[r['linear']['n_unresolved'] for r in rs if 'linear' in r])
+                       linear_lost=[r['linear']['n_lost'] for r in rs if 'linear' in r])
             summary.append(row)
     checks = [dict(key=r['unit']['key'], theta=r['unit']['theta'], pot=r['unit']['pot'], floor=r['unit']['floor'], dt=r['unit']['dt'],
                    converged=r['converged'], groups=[(g['n'], g['wdir']) for g in r['nonlinear']['groups']],
-                   unresolved=r['nonlinear']['n_unresolved'])
+                   lost=r['nonlinear']['n_lost'])
               for r in train if r['unit']['seed'] == 1 and r['unit']['pot'] in ('homog', 'heterog')]
     headline = make_headline(train, by('iso'), by('limit'), by('skew'))
     config = dict(script='hebb/hebb1/nonlinear_gate.py', modal='hebb/hebb1/nonlinear_modal.py', params=asdict(BASE), N=N, B=3,
+                  old_floor=OLD_FLOOR,
                   bank=dict(S=S_BANK, kind='scrambled Sobol, normal quantile, antithetic, whitened to exact Sigma'),
                   eval_bank=dict(S=EVAL_N, kind='iid'), potentials=dict(homog=dict(t=0, klo=K_SOFT, khi=0),
                   hard=dict(t=0, klo=K_HARD, khi=0), heterog=dict(t_sd=T_SD, klo=K_SOFT, khi=0)),
                   target_drift=RES, max_time=MAX_TIME, live_tol=LIVE_TOL, grid=GRID, settings=SETTINGS, seeds=SEEDS,
                   clustering='core.clusters_auto on the normalised mean local embedding of resolved neurons')
     OUT.mkdir(parents=True, exist_ok=True)
-    gate = dict(config=config, headline=headline, summary=summary, floor_dt_checks=checks, iso=by('iso'), limit=by('limit')[0]['rows'] if by('limit') else [],
+    gate = dict(config=config, headline=headline, summary=summary, seed1_checks=checks, iso=by('iso'), limit=by('limit')[0]['rows'] if by('limit') else [],
                 skew=[dict(unit=r['unit'], converged=r['converged'], steps=r['steps'], p_exact=r['p_exact'], p_bank=r['p_bank'],
                            single_input=r['single_input'],
                            groups=[dict(n=g['n'], support=g['support'], wdir=g['wdir'], a=g['a']) for g in r['nonlinear']['groups']],
-                           unresolved=r['nonlinear']['n_unresolved'], eval_check=r['nonlinear']['eval_check'],
+                           lost=r['nonlinear']['n_lost'], eval_check=r['nonlinear']['eval_check'],
                            linear=[dict(n=g['n'], support=g['support'], h=g['h']) for g in r['linear']['groups']],
-                           linear_unresolved=r['linear']['n_unresolved']) for r in by('skew')])
+                           linear_lost=r['linear']['n_lost']) for r in by('skew')])
     (OUT / 'gate.json').write_text(json.dumps(clean(gate), allow_nan=False, separators=(',', ':')) + '\n')
     train_rec = dict(config=config, train=[dict(unit=r['unit'], steps=r['steps'], residual=r['residual'], converged=r['converged'],
                                                 nonlinear={k: v for k, v in r['nonlinear'].items() if k not in ('curves', 'neurons')},
@@ -672,15 +720,15 @@ def assemble(parts_dir):
             nl = r['nonlinear']
             fig.append(dict(key=u['key'], theta=u['theta'], pot=u['pot'], Sigma=_r(sigma(u['key'])), steps=r['steps'],
                             residual=r['residual'], converged=r['converged'],
-                            neurons=nl['neurons'], labels=nl['labels'], unresolved=nl['unresolved'],
+                            neurons=nl['neurons'], labels=nl['labels'], lost=nl['lost'],
                             groups=[{k: g[k] for k in ('n', 'support', 'h', 'wdir', 'a', 'gain', 'theta_eff', 'resp_diam', 'h_l1_diam', 'rescaled')}
                                     | ({'nearest_part': g['nearest_part']} if 'nearest_part' in g else {}) for g in nl['groups']],
                             predicted=nl['predicted'], curves=nl['curves'],
                             linear=dict(H=r['linear']['H'], labels=r['linear']['labels'], groups=r['linear']['groups'],
-                                        predicted=r['linear']['predicted'], unresolved=r['linear']['n_unresolved']) if 'linear' in r else None))
+                                        predicted=r['linear']['predicted'], lost=r['linear']['n_lost']) if 'linear' in r else None))
     skew_fig = [r for r in by('skew') if r['unit']['seed'] == 1]
     (OUT / 'runs.json').write_text(json.dumps(clean(dict(config=config, runs=fig, skew=[dict(theta=r['unit']['theta'], p_exact=r['p_exact'],
-        nonlinear=dict(neurons=r['nonlinear']['neurons'], labels=r['nonlinear']['labels'], groups=[{k: g[k] for k in ('n', 'support', 'h', 'wdir', 'a')} for g in r['nonlinear']['groups']], curves=r['nonlinear']['curves'], unresolved=r['nonlinear']['unresolved']),
+        nonlinear=dict(neurons=r['nonlinear']['neurons'], labels=r['nonlinear']['labels'], groups=[{k: g[k] for k in ('n', 'support', 'h', 'wdir', 'a')} for g in r['nonlinear']['groups']], curves=r['nonlinear']['curves'], lost=r['nonlinear']['lost']),
         linear=dict(H=r['linear']['H'], labels=r['linear']['labels'], groups=r['linear']['groups'])) for r in skew_fig])),
         allow_nan=False, separators=(',', ':')) + '\n')
     print('wrote gate.json, gate_runs.json and runs.json in', OUT, 'from', len(res), 'parts')

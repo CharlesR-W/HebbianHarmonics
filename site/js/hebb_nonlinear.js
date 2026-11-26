@@ -29,7 +29,7 @@ function fillNumbers(root, gate) {
   set("iso-check", `We found ${I.candidates} positive on-support candidates of (<a href="#hebb/hebb-nonlinear-eq-group">10</a>)
     and (<a href="#hebb/hebb-nonlinear-eq-kappa">11</a>) with $a > 10^{-3}$ in ${I.cases} cases ($k_{lo}$ from ${I.klo[0]} to
     ${I.klo[I.klo.length - 1]}, $t$ from ${I.t[0]} to ${I.t[I.t.length - 1]}, $k_{hi}$ ${I.khi.join(" or ")}), ${I.valid} of which
-    also pass every off-support inequality, built each as ${I.n_copies} copies with zero floor, and measured them on an
+    also pass every off-support inequality, built each as ${I.n_copies} copies with no other synapses, and measured them on an
     independent bank of ${ui.fmtInt(I.M)} iid Gaussian stimuli: voltages from the network solver, moments by averaging, no use
     of Stein's lemma. The copies respond identically (to ${e(I.copy_max_diff)}); the input equations hold to
     ${e(I.max_on_err)} (at most ${f(I.max_on_z, 1)} standard errors); $\\kappa$, estimated from how often the measured voltages
@@ -51,6 +51,6 @@ function fillNumbers(root, gate) {
     $a = ${e(ex.a)}$ and L1 distance ${f(ex.l1, 2)}).`);
   const s = H.skew["0.35"];
   set("skew-check", `Trained on these three inputs at $\\theta = 0.35$ (three seeds, 90 neurons; figure in the disclosure
-    above), rectifying networks put ${s.rect[0]}, ${s.rect[1]} and ${s.rect[2]} neurons on $g_1$, $g_2$, $g_3$; linear ones
-    ${s.lin[0]}, ${s.lin[1]} and ${s.lin[2]}.`);
+    above), rectifying networks put ${s.rect[0]}, ${s.rect[1]} and ${s.rect[2]} neurons on $g_1$, $g_2$, $g_3$ (${s.rect_lost} lost);
+    linear ones ${s.lin[0]}, ${s.lin[1]} and ${s.lin[2]} (${s.lin_lost} lost).`);
 }
