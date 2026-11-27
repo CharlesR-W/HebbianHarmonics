@@ -142,9 +142,9 @@ export async function init(root, ctx) {
     ui.renderMath(details);
   }
 
-  function set(patch) {
+  function set(patch, write = true) {                // write = false: applying state that came from the URL
     Object.assign(p, patch);
-    ctx.setParams({ theta: p.theta, s: p.s, seed: p.seed });
+    if (write) ctx.setParams({ theta: p.theta, s: p.s, seed: p.seed });
     run = runLearn(p);
     onRun();
   }
@@ -171,7 +171,7 @@ export async function init(root, ctx) {
     if (Number.isFinite(+th) && +th !== p.theta) patch.theta = Math.max(0, Math.min(0.8, +th));
     if (s !== p.s && PRESETS.some(x => x.value === s)) patch.s = s;
     if (Number.isFinite(+sd) && +sd !== p.seed) patch.seed = Math.max(0, Math.round(+sd));
-    if (Object.keys(patch).length) set(patch);
+    if (Object.keys(patch).length) set(patch, false);
   });
   run = runLearn(p);
   onRun();
