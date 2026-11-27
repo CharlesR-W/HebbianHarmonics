@@ -11,7 +11,7 @@ With core.classify_synapses at drift bound r, from each network:
   live input synapse (lam w > r)    |(C h_i)_b - theta - lam w_ib| <= r
   live lateral synapse              |h_i^T C h_j - theta - lam w_ij| <= r
   dormant synapse (lam w <= r)      same moment <= theta + lam w + r
-Synapses that touch a lost neuron (no live path to an input) are left out.
+Synapses that touch a lost neuron (one that ended with no live synapse path to an input) are left out.
 Unknowns: the B(B+1)/2 entries of the symmetric C, in the orthonormal basis of Sym(B) (so Euclidean = Frobenius).
 Completion: the C >= 0 of least squared Frobenius norm inside those slabs and bounds (convex; cvxpy/Clarabel).
 Sensitivity: the full pools are repeated with the drift target 100 times looser and 100 times tighter.
@@ -89,7 +89,13 @@ def solve(state, C, P, target=RES):
 
 def train(C, theta, seed, res=RES, n_neurons=N):
     P = replace(BASE, theta=theta)
-    (a, b, mi, mb), n, r, H0 = solve(core.create_state(n_neurons, B, seed=seed), C, P, res)
+    start = core.create_state(n_neurons, B, seed=seed)
+    # section 2's lemma (zero lateral weights at the start): every input moment at or below theta at the start
+    # means the mixture never moves and no synapse to the neuron ever grows
+    a0, b0 = start[0], start[1]
+    assert not a0.any(), 'the lemma needs zero lateral weights at the start'
+    quiet0 = ((b0 / b0.sum(1, keepdims=True)) @ C <= theta).all(1)
+    (a, b, mi, mb), n, r, H0 = solve(start, C, P, res)
     cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL, previous_H=H0)
     H = cls['H']
     bad = set(cls['lost_neurons'])
@@ -140,7 +146,8 @@ def train(C, theta, seed, res=RES, n_neurons=N):
     in_rows, in_z = np.array(in_rows).reshape(-1, P_DIM), np.array(in_z)
     i, j = dedupe(eq_rows, eq_y), dedupe(in_rows, in_z)     # copies repeat the same equation
     return dict(theta=theta, seed=seed, res=res, n_neurons=n_neurons, steps=n, residual=float(r),
-                converged=bool(r < res), n_unresolved=len(bad), n_eq_raw=len(eq_y), n_in_raw=len(in_z),
+                converged=bool(r < res), n_unresolved=len(bad), n_lost_quiet_start=int(sum(quiet0[i] for i in bad)),
+                n_quiet_start_not_lost=int(sum(quiet0[i] for i in range(n_neurons) if i not in bad)), n_eq_raw=len(eq_y), n_in_raw=len(in_z),
                 eq_rows=eq_rows[i], eq_y=eq_y[i], eq_tol=float(r),
                 in_rows=in_rows[j], in_z=in_z[j], line=line, groups=groups,
                 H=H, Wib=b, Wii=a, keep=keep, cls=cls)
@@ -448,6 +455,8 @@ def main():
         max_residual=max(u['residual'] for u in allu),
         lost_neurons=sum(u['n_unresolved'] for u in allu if u['res'] == f0),
         networks_with_lost=sum(u['n_unresolved'] > 0 for u in allu if u['res'] == f0),
+        lost_quiet_start=sum(u['n_lost_quiet_start'] for u in allu if u['res'] == f0),
+        quiet_start_not_lost=sum(u['n_quiet_start_not_lost'] for u in allu if u['res'] == f0),
         networks_main=sum(u['res'] == f0 for u in allu),
         groups=len(group_rows), max_group_spread_l1=max(g['spread_l1'] for g in group_rows),
         max_h_l1_err=max(g['h_l1_err'] for g in group_rows), max_c_rel_err=max(g['c_rel_err'] for g in group_rows),

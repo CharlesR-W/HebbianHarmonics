@@ -74,11 +74,36 @@ def _star_mesh(a, b):
     return b
 
 
+def _log_star_mesh(a, b):
+    """Same positive elimination, with row-relative log conductances. Transmitted
+    edges smaller than the least positive float can still affect the mixture."""
+    scale = np.maximum(a.max(1), b.max(1))[:, None]
+    def logs(w):
+        with np.errstate(divide='ignore', under='ignore'):
+            q = w / scale
+            return np.where(q >= np.finfo(float).tiny, np.log2(q), np.log2(w) - np.log2(scale))
+    a, b = logs(a), logs(b)
+    for i in range(len(b)):
+        d = np.logaddexp2.reduce(np.r_[a[i, i+1:], b[i]])
+        a[i, i+1:] -= d; b[i] -= d
+        edge = a[i+1:, i, None]
+        aa = a[i+1:, i+1:]; bb = b[i+1:]
+        np.logaddexp2(aa, edge + a[i, i+1:], out=aa)
+        np.fill_diagonal(aa, -np.inf)
+        np.logaddexp2(bb, edge + b[i], out=bb)
+    for i in reversed(range(len(b)-1)):
+        b[i] = np.logaddexp2(b[i], np.logaddexp2.reduce(a[i, i+1:, None] + b[i+1:], axis=0))
+    return np.exp2(b)
+
+
 def _harmonic_zero(a, b, previous_H=None):
     keep = _grounded(a, b)
     aa, bb = (a, b) if keep.all() else (a[np.ix_(keep, keep)], b[keep])
-    d = aa.sum(1) + bb.sum(1)
-    if len(d):
+    tiny = np.finfo(float).tiny
+    if ((aa > 0) & (aa < tiny)).any() or ((bb > 0) & (bb < tiny)).any():
+        h = _log_star_mesh(aa, bb)
+    elif len(aa):
+        d = aa.sum(1) + bb.sum(1)
         try:
             h = np.linalg.solve(np.eye(len(d)) - aa/d[:, None], bb/d[:, None])
             if not np.isfinite(h).all() or h.min() < -1e-12 or max(abs(h.sum(1)-1)) > 1e-12:

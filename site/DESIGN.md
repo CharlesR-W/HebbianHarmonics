@@ -108,7 +108,7 @@ export async function init(panel, ctx) {
 | `ctx.params` | a fresh `URLSearchParams` of this page's URL state (`#tiling?b=24&theta=0.3` gives `b`, `theta`) |
 | `ctx.param(name, fallback)` | typed read: number if `fallback` is a number, boolean (`1`/`true`) if boolean, else string |
 | `ctx.setParams(obj, {push=false})` | merge into the URL; `null`/`undefined` deletes a key; numbers written to 4 significant digits, booleans as `1`/`0`. Uses `history.replaceState` (no history entry, no `hashchange`, no scroll); an anchor in the URL is kept |
-| `ctx.onParams(fn)` | `fn(URLSearchParams)` when the URL state changes from outside while this tab is shown (a deep link clicked, back/forward). Make it idempotent |
+| `ctx.onParams(fn)` | `fn(URLSearchParams)` when the URL state changes from outside while this tab is shown (a link followed, back/forward, the address edited), **including when keys were removed**: a key missing from `params` means its default, so write handlers as `p.get(k) ?? default`, never "ignore if missing". Make it idempotent |
 | `ctx.onShow(fn)` / `ctx.onHide(fn)` | tab (or browser tab) shown / hidden. `onShow` also fires immediately if the tab is already showing |
 | `ctx.onAnchor(async fn(id))` | runs before the router looks up `#<tab>/<id>`; build whatever holds that id (Part I uses it to initialise the section first) |
 | `ctx.decorate(el?)` | re-run heading anchors, side notes and maths on content added after `init` |
@@ -117,14 +117,17 @@ export async function init(panel, ctx) {
 
 **URL state.** Write every reader-facing setting with `ctx.setParams` so any view can be shared as a link. Keep
 keys short and lower-case (`theta`, `lambda`, `n`, `b`, `seed`, `preset`, `tour`). Read them once in `init` (with
-defaults) and in `onParams`. When the reader returns to a page through its bare tab link, the shell restores the
-page's last URL state for you. Hash grammar handled by the shell: `#tab`, `#tab/anchor-id`, `#tab/anchor-id?k=v`,
+defaults) and in `onParams`. A link applies exactly the state it carries: `#hebb/hebb-recovery` with no query
+means every key at its default. Two exceptions keep the reader's state: returning to a page through its bare tab link
+(`#tab`) restores the page's last URL state, and a link inside the page being read to one of its own anchors
+(`#hebb/<id>` from the contents list, a heading `#`, "see the derivation") carries the current state along. Hash grammar handled by the shell: `#tab`, `#tab/anchor-id`, `#tab/anchor-id?k=v`,
 `#tab?k=v&…`, and a bare `#anchor-id` (resolved through its `tab-` prefix, or a loaded page holding it). A link to
 the hash you are already on still re-applies its state and scrolls to its anchor again.
 
 **Deep links.** `#tab/<id>` waits for the page (and its `onAnchor` hooks), opens the `<details>` the id names and
 every closed `<details>` around it, then scrolls the element under the top bar and holds it there for up to 3 s
-while content above it settles (lazy sections, fonts, maths), until the reader scrolls.
+while content above it settles (lazy sections, fonts, maths), until the reader scrolls. A newer navigation cancels an
+older one that is still waiting (for a page, a section's `init` or its data) and its hold.
 
 ### 2a. Part I sections (`#hebb`)
 
@@ -170,7 +173,7 @@ The section `ctx` has the page `ctx`'s members, namespaced:
 | member | meaning |
 |---|---|
 | `ctx.sec`, `ctx.root` | the section id (`"clusters"`) and its `<section>` element; also `tab`, `panel`, `article` |
-| `ctx.param`, `ctx.params`, `ctx.setParams`, `ctx.onParams` | as in §2, but keys are stored in the URL as `<sec>.<key>` (`#hebb?clusters.theta=0.2&spont.t=3`); you read and write them without the prefix, so sections never collide |
+| `ctx.param`, `ctx.params`, `ctx.setParams`, `ctx.onParams` | as in §2, but keys are stored in the URL as `<sec>.<key>` (`#hebb?clusters.theta=0.2&spont.t=3`); you read and write them without the prefix, so sections never collide. `onParams` fires only when your own keys changed (or a link to the current state was clicked again), and with an empty `params` when they were all removed: restore your defaults then |
 | `ctx.slot(name)` | the `[data-slot]` inside your section, by full name (`"hebb-clusters-phase"`) or short name (`"phase"`) |
 | `ctx.id(name)`, `ctx.prefix` | `"hebb-clusters-" + name`; the prefix |
 | `ctx.onShow`, `ctx.onHide`, `ctx.visible`, `ctx.renderMath` | as in §2 (per page, not per section: use `ui.animate` / `ui.transport`, which pause off screen) |

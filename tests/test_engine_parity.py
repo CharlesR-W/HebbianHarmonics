@@ -196,6 +196,28 @@ def test_zero_floor_scale_and_lost_paths():
     np.testing.assert_allclose(js('classify',state=state_dict(*st),P=vars(P),r=t)['H'],want,rtol=1e-14)
 
 
+def test_subnormal_connected_components_keep_their_mixtures():
+    P = core.canonical_params(); t = np.nextafter(0., 1.)
+    # Two equal-resistance chains: the first is entirely subnormal, the
+    # second entirely ordinary. They share inputs but not interior edges.
+    a = np.zeros((4, 4)); a[0, 1] = a[1, 0] = t; a[2, 3] = a[3, 2] = 1.
+    b = np.array([[t,0], [0,t], [1,0], [0,1]])
+    want = np.tile([[2/3, 1/3], [1/3, 2/3]], (2,1))
+    for order in [np.arange(4), np.array([3,1,0,2])]:
+        aa, bb = a[np.ix_(order, order)], b[order]
+        s = (aa, bb, (aa>0).astype(float), (bb>0).astype(float))
+        py = core.classify_synapses(*s, P, t)
+        jsout = js('classify', state=state_dict(*s), P=vars(P), r=t)
+        for H in [py['H'], jsout['H']]: np.testing.assert_allclose(H, want[order], rtol=2e-15, atol=0)
+        assert py['permanently_lost_neurons'] == jsout['permanentlyLostNeurons'] == []
+    # Same connected component spans normal and subnormal scales. With the
+    # first row clamped to g0 to double precision, 3*h1 = 1+h2, 2*h2 = h1.
+    a=np.array([[0,t,0],[t,0,t],[0,t,0]]); b=np.array([[1.,0],[0,t],[t,0]])
+    s=(a,b,(a>0).astype(float),(b>0).astype(float)); want=[[1,0],[.6,.4],[.8,.2]]
+    for H in [core.harmonic(a,b,P), js('classify',state=state_dict(*s),P=vars(P),r=t)['H']]:
+        np.testing.assert_allclose(H,want,rtol=2e-14,atol=0)
+
+
 def test_zero_floor_underflow_freezes_last_mixture():
     P = core.canonical_params(); P.dt = .75
     a=np.zeros((2,2)); b=np.diag([np.nextafter(0.,1.),1.]); mi=1-np.eye(2); mb=np.ones_like(b)

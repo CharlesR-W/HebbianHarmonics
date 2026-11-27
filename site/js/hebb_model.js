@@ -99,7 +99,7 @@ function figEmbed(ctx) {
   }
   for (let k = 0; k < 600; k++) advance(1 / 60);       // ten seconds of history, so the figure is never empty
   select(sel);
-  ctx.onParams(q => { const k = Math.round(+q.get("n")) - 1; if (k >= 0 && k < M.NS && k !== sel) select(k); });
+  ctx.onParams(q => { const k = Math.round(+(q.get("n") ?? 2)) - 1; if (k >= 0 && k < M.NS && k !== sel) select(k); });     // a removed key restores the default
   let playing = !ui.reducedMotion();
   const setBtn = () => { btn.textContent = playing ? "Pause" : "Play"; btn.setAttribute("aria-pressed", String(playing)); };
   btn.addEventListener("click", () => { playing = !playing; setBtn(); });
@@ -169,7 +169,7 @@ function figCov(ctx) {
       `<div>average product of the ${ui.fmtInt(NSAMP)} dots: <b>${ui.fmtFixed(m, 3)}</b> · h<sub>i</sub><sup>⊤</sup>C h<sub>j</sub>: <b>${ui.fmtFixed(pred, 3)}</b></div>`;
   }
   update();
-  ctx.onParams(q => { const v = q.get("cs"); if (v && v !== cs && COV_PRESETS.some(x => x.value === v)) { cs = v; seg.set(v); update(); } });
+  ctx.onParams(q => { const v = q.get("cs") ?? "ind"; if (v !== cs && COV_PRESETS.some(x => x.value === v)) { cs = v; seg.set(v); update(); } });
 }
 
 // ============================================================ 3. one synapse pulls two neurons together
@@ -243,7 +243,7 @@ function figPull(ctx) {
   }
   draw();
   ctx.onParams(q => {
-    const a = Math.round(+(q.get("pi") ?? pi + 1)) - 1, b = Math.round(+(q.get("pj") ?? pj + 1)) - 1, x = q.get("pw");
+    const a = Math.round(+(q.get("pi") ?? 7)) - 1, b = Math.round(+(q.get("pj") ?? 8)) - 1, x = q.get("pw") ?? 2;     // a removed key restores the default
     let ch = false;
     if (a >= 0 && a < M.NS && b >= 0 && b < M.NS && a !== b && (a !== pi || b !== pj)) { pi = a; pj = b; ch = true; }
     if (x != null && Number.isFinite(+x)) { const v = Math.max(0, Math.min(10, +x)); if (v !== w) { w = v; sl.set(v); ch = true; } }

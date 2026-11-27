@@ -1,8 +1,8 @@
 // Part I, section "rule" (Hebb's rule in the embedding). One figure: the canonical rule (engine.js at zero floor, see
 // hebb_rule_run.js) run live on 60 neurons and three inputs, shown in the triangle (input space) next to the matrix of
 // lateral weights, with a six-frame strip and a player. URL keys (namespaced rule.*): theta, s (input preset), seed.
-// Lost neurons (engine.classifySynapses' lostNeurons at the end) are drawn as hollow grey rings at their mixture and
-// counted, never as members of a group.
+// Lost neurons (engine.classifySynapses' lostNeurons: no live synapse path to an input at the end) are drawn as hollow
+// grey rings at their mixture and counted, never as members of a group.
 import * as ui from "./ui.js";
 import { svgEl, heatmap } from "./charts.js";
 import { P, mixBary } from "./palette.js";
@@ -49,7 +49,7 @@ export async function init(root, ctx) {
   const gDots = svgEl("g", {}, svg), gLab = svgEl("g", {}, svg), gLost = svgEl("g", {}, svg);
   ui.legend({ parent: left, items: [
     { label: "a neuron at its mixture; a larger dot is a group of identical neurons", color: bary([0.6, 0.25, 0.15]), shape: "dot" },
-    { label: "a neuron that loses every synapse: in no group", color: P.mute2, shape: "ring" }] });
+    { label: "a neuron left with no live synapse path to an input: in no group", color: P.mute2, shape: "ring" }] });
 
   let run = null, idx = 0, playing = false, acc = 0;
   const radius = (n, r0) => (n > 1 ? r0 * (0.8 + 2.2 * Math.sqrt(n / N)) : r0);
@@ -81,7 +81,7 @@ export async function init(root, ctx) {
     const lost = run.lost.size;
     if (lost) {
       svgEl("circle", { cx: 26, cy: VH - 14, r: 5.5, fill: "none", stroke: P.mute2, "stroke-width": 1.8 }, gLost);
-      D.txt(gLost, 38, VH - 9, `${lost} neuron${lost > 1 ? "s lose" : " loses"} every synapse by the end of the run`, { "font-size": 14, fill: P.mute });
+      D.txt(gLost, 38, VH - 9, `${lost} neuron${lost > 1 ? "s end" : " ends"} with no live synapse path to an input`, { "font-size": 14, fill: P.mute });
     }
     {
       const V = new Float32Array(N * N), at = new Int32Array(N); for (let a = 0; a < N; a++) at[order[a]] = a;
@@ -95,7 +95,7 @@ export async function init(root, ctx) {
       status.innerHTML = (run.converged ? `Settled at t = ${ui.fmtFixed(run.tEnd, 1)}: ` : `Stopped at t = ${ui.fmtFixed(run.tEnd, 0)}, still moving: `) +
         (g.length ? `<b>${g.length} group${g.length > 1 ? "s" : ""}</b> of ${g.map(x => x.mem.length).join(", ")} neurons, ` +
           `whose members' mixtures differ by at most ${sci(spread)}` : "no neuron kept a synapse") +
-        (nL ? `; <b>${nL}</b> neuron${nL > 1 ? "s" : ""} lost every synapse.` : ".");
+        (nL ? `; <b>${nL}</b> neuron${nL > 1 ? "s" : ""} ended with no live synapse path to an input.` : ".");
     } else {
       const live = pts.filter(q => !q.lost).length;
       status.innerHTML = `t = ${ui.fmtFixed(f.t, 2)}: the neurons sit at <b>${live}</b> distinct mixture${live > 1 ? "s" : ""}${run.lost.size ? ", besides the grey rings" : ""}.`;
@@ -135,8 +135,9 @@ export async function init(root, ctx) {
     const pre = PRESETS.find(x => x.value === p.s), Pm = run.Pm;
     details.innerHTML = `<p>The rule (<a href="#hebb/hebb-rule-eq-rule">1</a>) on every synapse, lateral and input, with the exact second moment $C$ (no sampling): $N = ${N}$ neurons, three zero-mean inputs with unit variances (${pre.label}), $\\theta = ${ui.fmtFixed(p.theta, 2)}$, $\\lambda = 1$. ` +
       `Start (seed ${p.seed}): lateral weights zero, input weights drawn from an exponential distribution with mean ${LEARN.ib}. Euler steps $w \\leftarrow \\max\\big(0,\\, w + dt\\,([D]_+ - \\lambda w)\\big)$ with $dt = ${Pm.dt}$; engine.js, <code>canonicalParams()</code> (no floor). ` +
-      `The run ${run.converged ? "stopped" : "was cut off"} at $t = ${ui.fmtFixed(run.tEnd, 1)}$, where the largest weight drift is ${sci(run.r)}; the fixed-point identity (<a href="#hebb/hebb-rule-eq-fp">4</a>) holds there to ${sci(run.ident)} for every neuron. ` +
-      `<b>Lost neurons</b> have, at the end, no path to an input through synapses with $\\lambda w$ above that drift (<code>classifySynapses</code>). Their products stay at most $\\theta$ (within the drift), so their weights only decay, all at the same rate: their mixtures are still defined and no longer move, and they belong to no group. ` +
+      `The run ${run.converged ? "stopped" : "was cut off"} at $t = ${ui.fmtFixed(run.tEnd, 1)}$, where the largest weight drift is $r = {}$${sci(run.r)}; the fixed-point identity (<a href="#hebb/hebb-rule-eq-fp">4</a>), measured separately, holds there to ${sci(run.ident)} in every entry for every neuron. ` +
+      `<b>Lost neurons</b> (grey rings) are those with no path to an input through live synapses, synapses with $\\lambda w > r$, at the end of the run (<code>classifySynapses</code>); this is a label for the stopped run, and their weights are still positive (${run.permanentlyLost ? `${run.permanentlyLost} exactly disconnected` : "none is exactly disconnected"}). ` +
+      `${run.lost.size ? `${run.forGood.length === run.lost.size ? (run.lost.size === 1 ? "It" : `All ${run.lost.size}`) : `${run.forGood.length} of the ${run.lost.size}`} started with every input moment $(Ch_i)_b$ at or below $\\theta$, so by the <a href="#hebb/hebb-rule-lost">lemma in the maths box</a> ${run.forGood.length === 1 ? "it is" : "they are"} lost for good. ` : ""}` +
       `Groups: single linkage on the mixtures of the other neurons, cut at the largest gap; a group's members are copies to within the spread in the status line. Dots within $${SAME_TOL}$ of each other (sum of absolute differences of the mixtures) are drawn as one, with area growing with their number. The matrix shows the lateral weights on one scale for the whole run.</p>`;
     ui.renderMath(details);
   }
@@ -166,10 +167,10 @@ export async function init(root, ctx) {
   pause();
 
   ctx.onParams(q => {
-    const th = q.get("theta"), s = q.get("s"), sd = q.get("seed"), patch = {};
-    if (th != null && Number.isFinite(+th) && +th !== p.theta) patch.theta = Math.max(0, Math.min(0.8, +th));
-    if (s && s !== p.s && PRESETS.some(x => x.value === s)) patch.s = s;
-    if (sd != null && Number.isFinite(+sd) && +sd !== p.seed) patch.seed = Math.max(0, Math.round(+sd));
+    const th = q.get("theta") ?? 0.4, s = q.get("s") ?? "indep", sd = q.get("seed") ?? 0, patch = {};     // a removed key restores the default
+    if (Number.isFinite(+th) && +th !== p.theta) patch.theta = Math.max(0, Math.min(0.8, +th));
+    if (s !== p.s && PRESETS.some(x => x.value === s)) patch.s = s;
+    if (Number.isFinite(+sd) && +sd !== p.seed) patch.seed = Math.max(0, Math.round(+sd));
     if (Object.keys(patch).length) set(patch);
   });
   run = runLearn(p);

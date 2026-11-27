@@ -330,6 +330,48 @@ export function harmonicFrom(Wii, Wib, N, B, L = new Float64Array(N * N), H = ne
   return cholSolve(L, N, Wib, B, H);
 }
 
+// An elimination can transmit half of the smallest double. Its *conductance*
+// is then unrepresentable even when the final hitting probability is 1/3.
+// Use log2 of row-relative conductances in that regime; structural zeros are
+// -Infinity and stay distinct from arbitrarily small positive paths.
+const MIN_NORMAL = 2 ** -1022;
+const subnormal = x => x > 0 && x < MIN_NORMAL;
+function logAdd(x, y) {
+  if (x === -Infinity) return y;
+  if (y === -Infinity) return x;
+  return Math.max(x,y) + Math.log1p(2 ** -Math.abs(x-y)) * Math.LOG2E;
+}
+function logRelative(w, scale) {
+  const ratio = w / scale;
+  return ratio >= MIN_NORMAL ? Math.log2(ratio) : Math.log2(w) - Math.log2(scale);
+}
+function harmonicLog(s, keep) {
+  const { N, B, L, H } = s;
+  for (let i = 0; i < N; i++) if (keep[i]) {
+    let scale = 0;
+    for (let j = 0; j < N; j++) scale = Math.max(scale, L[i*N+j]);
+    for (let b = 0; b < B; b++) scale = Math.max(scale, H[i*B+b]);
+    for (let j = 0; j < N; j++) L[i*N+j] = logRelative(L[i*N+j], scale);
+    for (let b = 0; b < B; b++) H[i*B+b] = logRelative(H[i*B+b], scale);
+  }
+  for (let i = 0; i < N; i++) if (keep[i]) {
+    let d = -Infinity;
+    for (let j = i+1; j < N; j++) d = logAdd(d,L[i*N+j]);
+    for (let b = 0; b < B; b++) d = logAdd(d,H[i*B+b]);
+    for (let j = i+1; j < N; j++) L[i*N+j] -= d;
+    for (let b = 0; b < B; b++) H[i*B+b] -= d;
+    for (let j = i+1; j < N; j++) if (keep[j] && L[j*N+i] !== -Infinity) {
+      const w = L[j*N+i];
+      for (let k = i+1; k < N; k++) if (k !== j) L[j*N+k] = logAdd(L[j*N+k], w+L[i*N+k]);
+      for (let b = 0; b < B; b++) H[j*B+b] = logAdd(H[j*B+b], w+H[i*B+b]);
+    }
+  }
+  for (let i = N-2; i >= 0; i--) if (keep[i]) for (let j = i+1; j < N; j++) {
+    const p = L[i*N+j]; if (p !== -Infinity) for (let b = 0; b < B; b++) H[i*B+b] = logAdd(H[i*B+b], p+H[j*B+b]);
+  }
+  for (let i = 0; i < N; i++) if (keep[i]) for (let b = 0; b < B; b++) H[i*B+b] = 2 ** H[i*B+b];
+}
+
 // Positive star–mesh elimination. Ratios are taken directly (not by multiplying
 // by 1/degree, which can overflow). No subtraction of a nearly equal diagonal.
 function harmonicZero(s, Wi, Wb) {
@@ -346,6 +388,10 @@ function harmonicZero(s, Wi, Wb) {
   for (let i = 0; i < N; i++) {
     if (keep[i]) H.set(Wb.subarray(i*B, (i+1)*B), i*B);
     else if (!H.subarray(i*B, (i+1)*B).some(x => x > 0)) H.fill(NaN, i*B, (i+1)*B);
+  }
+  if (Wi.some(subnormal) || Wb.some(subnormal)) {
+    harmonicLog(s, keep);
+    return keep;
   }
   for (let i = 0; i < N; i++) if (keep[i]) {
     let d = 0;

@@ -80,7 +80,11 @@ selects this solve on a fresh state; `harmonic(s)` remembers the mode used by th
 last step/stationarity. The low-level `harmonicFrom` still uses legacy Cholesky.
 Use `core.harmonic(Wii,Wib,P)` in Python: the zero-floor solver normalises each row
 by its own degree and falls back to positive conductance elimination for a singular
-solve or a failed probability-vector check. No small positive conductance is
+solve or a failed probability-vector check. When conductances are subnormal
+(below `2^-1022` but still positive), both engines eliminate using logarithms of
+row-relative weights: a path transmitted through two edges may have an unrepresentably
+small effective conductance but a substantial hitting probability. This does not
+change stored weights or the test for exact disconnection. No small positive conductance is
 removed by tolerance. Halving `dt` on the 12-cell zero-floor rectified grid changed
 no group or occupancy count and moved no weight by more than `4e-8` at the stopping
 points. [Run data](../data/hebb/rule_compare.json) · [reproduction script](../../hebb/hebb1/compare.py).

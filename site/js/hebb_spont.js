@@ -58,7 +58,8 @@ export async function init(root, ctx) {
   const [show, sweep] = await Promise.all([load("show"), load("sweep")]).catch(e => { fail(ctx.slot("corr"), e); fail(ctx.slot("m"), e); return [null, null]; });
   if (!show) return;
   const shows = show.showcases, meta = sweep.meta, RES = meta.res;
-  let cur = shows.find(s => s.id === ctx.param("net", "blocks")) || shows[0];
+  const DEFAULT_NET = "blocks";
+  let cur = shows.find(s => s.id === ctx.param("net", DEFAULT_NET)) || shows[0];
 
   // one picker per figure that shows a network, kept in step
   const pickers = [], views = [];
@@ -74,9 +75,9 @@ export async function init(root, ctx) {
   };
 
   try { views.push(corrFigure(ctx.slot("corr"), picker)); } catch (e) { fail(ctx.slot("corr"), e); }
-  const lostNote = `A <em>lost</em> neuron is one whose drives all stayed below $\\theta$: its weights only decay, they
-    are below ${sci(RES)} when the run stops, and in the limit it is ungrounded and has no stationary statistics. Lost
-    neurons are left out (counted), and every other synapse that small is set to zero`;
+  const lostNote = `A <em>lost</em> neuron ended the run with no path of live synapses ($\\lambda w$ above the final
+    drift) to an input; its weights are small but positive. Lost neurons are left out (counted), and every other synapse
+    with $\\lambda w$ below the final drift is set to zero`;
   const details1 = s => {
     const S = s.summary, L = s.langevin;
     fill("details1", `<p>Network: ${s.label}, $\\theta = ${s.theta}$, ${S.N} neurons, ${s.B} inputs, seed ${s.seed}; trained
@@ -98,6 +99,7 @@ export async function init(root, ctx) {
 
   const maxIdent = Math.max(...kept.map(r => r.identity_err));
   const gap = Math.max(...g0.map(g => Math.abs(g.r_sp - g.r_pred)));
+  const lemmaLost = runs.reduce((s, r) => s + r.n_lost_start_below, 0);
   const nLost = runs.reduce((s, r) => s + r.n_lost, 0), nNeur = runs.reduce((s, r) => s + r.N, 0);
   const thLost = [...new Set(runs.filter(r => r.n_lost).map(r => r.theta))].sort((p, q) => p - q);
   const dead = runs.filter(r => r.n_resolved === 0).length;
@@ -106,7 +108,7 @@ export async function init(root, ctx) {
   const evLo = Math.min(...evB.map(r => r.r_ev_between)), evHi = Math.max(...evB.map(r => r.r_ev_between));
   const spB = Math.max(...evB.map(r => r.r_sp_between_absmax));
   fill("ident", `in the ${kept.length} trained networks of the second figure with two or more neurons left, the two
-    sides agree to within ${sci(maxIdent)}, the drift at which the runs stop being ${sci(RES)}.`);
+    sides agree to within ${sci(maxIdent)}; the runs stop once no weight drifts faster than ${sci(RES)}.`);
 
   // loudness: within each network with three or more groups, rank correlation of driven and at-rest member variance
   const many = runs.filter(r => r.groups.length >= 3);
@@ -118,14 +120,16 @@ export async function init(root, ctx) {
     on 12 inputs: nine input second moments (blocks, a three-level hierarchy, power-law spectra, Wishart matrices) at
     $\\theta \\in \\{${meta.thetas.join(", ")}\\}$, ${words(meta.seeds.length)} random starts each, trained as in the first
     figure. Groups are the connected components of live lateral synapses, so no live synapse leaves a group; in every
-    run every group (all ${allG.length}, including ${allG.length - g0.length} of one neuron) was also a set of exact copies
+    run every group (all ${allG.length}, including ${allG.length - g0.length} of one neuron) was also a set of copies
     (mixtures within ${sci(Math.max(...allG.map(g => g.spread)))} of each other): an observation about these runs, which
     makes them isolated groups of copies and so the setting of (6). $m = 1/|h|^2$ ranges from
     ${ui.fmtFixed(Math.min(...g0.map(g => g.m)), 2)} to ${ui.fmtFixed(Math.max(...g0.map(g => g.m)), 2)}; the largest
     distance from a dot to the line is ${gap > 0 ? sci(gap) : "below 10<sup>−6</sup>, the precision stored"}.</p>
     <p>${lostNote}: ${ui.fmtInt(nLost)} of the ${ui.fmtInt(nNeur)} neurons, all at $\\theta \\ge ${thLost[0]}$ (in
-    ${words(dead)} networks, every neuron). Keeping every final weight instead changes no correlation at rest by more than
-    ${sci(actual)}.</p>
+    ${words(dead)} networks, every neuron). ${lemmaLost === nLost ? "Every one" : `${ui.fmtInt(lemmaLost)}`} of them had all
+    its input moments at or below $\\theta$ at the start, so by <a href="#hebb/hebb-rule-lost">section 2's lemma</a>
+    it is lost for good${lemmaLost === nLost ? "" : "; the others were observed only to end the run lost"}. Keeping every
+    final weight instead changes no correlation at rest by more than ${sci(actual)}.</p>
     <p>Loudness (equation 7): across the groups of one network, the rank correlation between a neuron's driven and at-rest
     variance is negative in ${neg} of the ${ok.length} networks with at least three groups where it is defined (median
     ${ui.fmtFixed(median(ok), 2)}); in ${words(tied)} more, symmetric inputs give every group the same driven variance
@@ -144,7 +148,7 @@ export async function init(root, ctx) {
   });
 
   setNet(cur.id, false);
-  ctx.onParams(p => { const id = p.get("net"); if (id && id !== cur.id) setNet(id, false); });
+  ctx.onParams(p => { const id = p.get("net") ?? DEFAULT_NET; if (id !== cur.id) setNet(id, false); });
 }
 
 // ---------------------------------------------------------------- figure 1: correlation matrices
@@ -180,7 +184,7 @@ function corrFigure(el, picker) {
     b.sum.innerHTML = meanLine(avg(Rs, true), avg(Rs, false));
     const sizes = gs.map(g => g.end - g.start);
     status.innerHTML = `${n} neurons in ${words(gs.length)} group${gs.length === 1 ? "" : "s"} of ${sizes.join(", ")}`
-      + (U ? `; the other ${words(U)} of the ${n + U} neurons are lost (every drive below θ, weights decaying to zero) and not drawn` : "")
+      + (U ? `; the other ${words(U)} of the ${n + U} neurons are lost (they ended the run with no live path to an input) and are not drawn` : "")
       + ".";
   } };
 }

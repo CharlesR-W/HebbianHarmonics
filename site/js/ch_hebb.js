@@ -113,14 +113,24 @@ export async function init(panel, ctx) {
 function sectionCtx(ctx, sec, root) {
   const pre = `${sec}.`;
   const own = p => { const q = new URLSearchParams(); for (const [k, v] of p) if (k.startsWith(pre)) q.set(k.slice(pre.length), v); return q; };
+  const seen = [];     // per onParams handler: the section's state as last applied or written ({v})
   return {
     tab: ctx.tab, sec, root, panel: ctx.panel, article: ctx.article,
     prefix: `hebb-${sec}-`,
     id: name => `hebb-${sec}-${name}`,                                   // element ids and slot names: hebb-<sec>-<name>
     get params() { return own(ctx.params); },
     param: (name, fallback) => ctx.param(pre + name, fallback),
-    setParams(obj, opts) { const o = {}; for (const [k, v] of Object.entries(obj)) o[pre + k] = v; ctx.setParams(o, opts); },
-    onParams: fn => ctx.onParams(p => fn(own(p))),
+    setParams(obj, opts) { const o = {}; for (const [k, v] of Object.entries(obj)) o[pre + k] = v; ctx.setParams(o, opts); const v = own(ctx.params).toString(); seen.forEach(x => { x.v = v; }); },
+    // fn(params) when this section's own keys change from outside (a link, back/forward), including removal: a
+    // missing key means its default. Other sections' keys changing does not call it; re-clicking a link does.
+    onParams: fn => {
+      const last = { v: own(ctx.params).toString() }; seen.push(last);
+      ctx.onParams((p, { force } = {}) => {
+        const mine = own(p), str = mine.toString();
+        if (str === last.v && !force) return;
+        last.v = str; fn(mine);
+      });
+    },
     onShow: fn => ctx.onShow(fn),
     onHide: fn => ctx.onHide(fn),
     get visible() { return ctx.visible; },

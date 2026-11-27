@@ -1,8 +1,9 @@
 // Part I, section "rule": the simulation behind the figure (no DOM, so it runs under node too).
 // The canonical rule of engine.js at zero floor (canonicalParams(): rule 'rect', wmin = 0, dt = 0.05) on 60 neurons and
 // three inputs, from lateral weights at zero and input weights ~ Exp(mean 0.2), with the exact second moment C.
-// Lost neurons are engine.classifySynapses' lostNeurons at the end: no path of resolved live synapses to an input. Their
-// weights only decayed, so their mixtures are still defined (engine.harmonic(s, P) includes them).
+// Lost neurons are engine.classifySynapses' lostNeurons at the end: no path of live synapses (lambda w above the final
+// drift r) to an input. An operational, end-of-run label: their weights are still positive, so their mixtures are defined
+// (engine.harmonic(s, P) includes them). `forGood` lists the neurons covered by the lemma in section 2's maths box.
 import * as E from "./engine.js";
 
 export const B = 3;
@@ -40,6 +41,14 @@ export function runLearn(p) {
   const last = frames[frames.length - 1];
   last.H = Float64Array.from(cls.H);
   const lost = new Set(cls.lostNeurons);
+  // the "lost for good" lemma (section 2's maths box): lateral weights start at zero, so a neuron whose input moments
+  // (C h_i)_b all start at or below theta keeps its mixture and never grows a synapse
+  const H0 = frames[0].H, forGood = [];
+  for (let i = 0; i < N; i++) {
+    let below = true;
+    for (let b = 0; b < B && below; b++) { let m = 0; for (let c = 0; c < B; c++) m += C[b * B + c] * H0[i * B + c]; if (m > p.theta) below = false; }
+    if (below) forGood.push(i);
+  }
   // groups among the other neurons (single linkage on the mixtures, cut at the largest gap)
   const keep = []; for (let i = 0; i < N; i++) if (!lost.has(i)) keep.push(i);
   const groups = [];
@@ -75,7 +84,7 @@ export function runLearn(p) {
     }
   }
   let wII = 0; for (const f of frames) for (let k = 0; k < nTri; k++) if (f.W[k] > wII) wII = f.W[k];
-  return { frames, r, converged: converged || r < LEARN.resTol, tEnd: last.t, C, lost, groups, ident, wmaxII: wII || 1, Pm };
+  return { frames, r, converged: converged || r < LEARN.resTol, tEnd: last.t, C, lost, forGood, permanentlyLost: cls.permanentlyLostNeurons.length, groups, ident, wmaxII: wII || 1, Pm };
 }
 
 // distinct points of a frame: [{h, n, members, lost}]; lost and other neurons are never merged into one point

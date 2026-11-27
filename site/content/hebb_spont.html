@@ -1,9 +1,9 @@
 <h2>Spontaneous activity</h2>
 
 <p class="lede">Train a network, freeze its weights, silence the inputs and give every neuron its own noise. At any
-fixed point the inverse of the resting covariance is the thresholded driven second moment; in an isolated group of
-copies, which every group in these runs was, two members share only $1/(1+m)$ of their fluctuations, with $m$ the
-effective number of inputs the group listens to, and different groups do not covary at all.</p>
+fixed point the resting covariance is the inverse of a grounded Laplacian whose conductances are the driven second
+moments above threshold; in an isolated group of copies, which every group in these runs was, two members share only
+$1/(1+m)$ of their fluctuations, with $m$ the effective number of inputs the group listens to.</p>
 
 <figure class="fig wide card" id="hebb-spont-fig-corr">
   <div class="fig-title">In the trained networks the groups are still there at rest, but paler, and the correlations
@@ -19,9 +19,10 @@ effective number of inputs the group listens to, and different groups do not cov
   </details>
 </figure>
 
-<p>What carries over exactly, at every fixed point, is the inverse: off the diagonal,
-$-\lambda T\,\big(C^{\mathrm{sp}}\big)^{-1}_{ij} = [\,\mathbb E(u_i u_j) - \theta\,]_+$ with the second moment
-taken with the inputs on (<a href="#hebb/hebb-spont-eq-prec">equation 3</a> below); <span data-slot="hebb-spont-ident">in the
+<p>What carries over exactly, at every fixed point, is the precision: $\lambda T\,(C^{\mathrm{sp}})^{-1}$ is the
+grounded Laplacian whose conductances are the driven second moments above threshold, $[\,\mathbb E(u_i u_j) -
+\theta\,]_+$ between neurons and $[\,\mathbb E(u_i g_b) - \theta\,]_+$ to inputs
+(<a href="#hebb/hebb-spont-eq-prec">equation 3</a> below); <span data-slot="hebb-spont-ident">in the
 trained networks the two sides agree.</span></p>
 
 <figure class="fig wide card" id="hebb-spont-fig-m">
@@ -88,15 +89,16 @@ members only loosely follow each other</summary>
   <p>Sign: the off-diagonal entries of the inverse are never positive, and are negative exactly on live synapses. Units:
   both sides are a rate of change of a weight (the rule's unit gain turns a second moment above threshold into weight
   per unit time). The diagonal is determined the same way,
-  $\lambda T\, (C^{\mathrm{sp}})^{-1}_{ii} = \sum_{j \ne i} [(HCH^\top)_{ij} - \theta]_+ + \sum_b [(Ch_i)_b - \theta]_+$, so
-  the evoked statistics above threshold fix the whole inverse; the spontaneous covariance itself is the inverse of that
-  matrix, not the thresholded second moment. For inputs with a non-zero mean the same holds with the uncentred
+  $\lambda T\, (C^{\mathrm{sp}})^{-1}_{ii} = \sum_{j \ne i} [(HCH^\top)_{ij} - \theta]_+ + \sum_b [(Ch_i)_b - \theta]_+$.
+  So $C^{\mathrm{sp}} = \lambda T D^{-1}$, where $D$ is the grounded Laplacian with conductances $[(HCH^\top)_{ij} -
+  \theta]_+$ between neurons and $[(Ch_i)_b - \theta]_+$ to inputs: the driven statistics above threshold fix the
+  precision, with a sign change off the diagonal and the input drives on it, not the covariance itself. For inputs with a non-zero mean the same holds with the uncentred
   $C = \Sigma_g + \mu\mu^\top$.</p>
 
   <p><strong>An isolated group of copies.</strong> Assume further that $n \ge 2$ neurons are copies with a common
   mixture $h$ and no live synapse to any neuron outside the group (an <em>isolated</em> group). Not every group of
-  copies at a fixed point is isolated, and for one that is not, (4) to (7) below fail; in the runs on this page every
-  group was isolated (figure Details). All copies sit at the same voltage, so
+  copies at a fixed point is isolated, and for one that is not, (4) to (7) below are not guaranteed (they can still
+  hold); in general use the full $K^{-1}$ of (2). In the runs on this page every group was isolated (figure Details). All copies sit at the same voltage, so
   no current flows between them, and Kirchhoff's law (section 1) makes each copy's voltage the average of its inputs
   weighted by its input synapses: $w_{ib} = a\, h_b$, with $a = \sum_b w_{ib}$. Using $\mathbf 1^\top h = 1$, the input synapses give $\lambda a h_b = [(Ah)_b]_+$ with
   $A = C - \theta\mathbf 1\mathbf 1^\top$, i.e. $A_{SS} h_S = c\, h_S$ with $c = \lambda a$ on the group's inputs $S$
@@ -110,8 +112,8 @@ members only loosely follow each other</summary>
   <p>so two members have variance $T(a+w)/\big(a(a+nw)\big)$, covariance $Tw/\big(a(a+nw)\big)$, and correlation</p>
   <div class="eq" id="hebb-spont-eq-r" data-num="6">$$r = \frac{w}{a + w} = \frac{1}{1 + m} \le \frac12 .$$</div>
   <p>Given $h$, it depends neither on the group's size $n$ nor on $c$; $\theta$ enters only through the mixture $h$,
-  and hence $m$, that the group settles on. With the inputs on, the same two copies have correlation 1 (their second
-  moment $\theta + c/m$ is positive for $\theta \ge 0$). Isolated groups are not joined by any synapse, so $K$, and
+  and hence $m$, that the group settles on. With the inputs on, the same two copies have correlation 1 if their driven
+  variance $h^\top \Sigma_g h$ is positive (for the zero-mean inputs here, that is $\theta + c/m$). Isolated groups are not joined by any synapse, so $K$, and
   with it $C^{\mathrm{sp}}$, is block diagonal: at rest different isolated groups are uncorrelated, while with the
   inputs on their second moment is $h_r^\top C h_s$, which the fixed point only bounds by $\theta$.</p>
 
@@ -120,16 +122,18 @@ members only loosely follow each other</summary>
   <div class="eq" id="hebb-spont-eq-loud" data-num="7">$$\operatorname{Var}(\bar u) = \frac{T}{na} = \frac{T\lambda}{nc},
   \qquad \operatorname{Var}(u_i) = \frac{T\lambda\,(m+1)}{c\,(m+n)},$$</div>
   <p>while with the inputs on $\mathbb E(u_i^2) = h^\top C h = \theta + c/m$.</p>
-  <p>At fixed $m$ and $n$, a larger eigenvalue $c$ makes a group louder when driven and quieter at rest; for the mean,
-  fixed $n$ suffices. Without those held fixed there is no such ordering: with $n = 2$, $(c, m) = (1.05, 2)$ is quieter
-  when driven than $(1, 1)$ but louder at rest ($5T\lambda/7$ against $2T\lambda/3$). The group's size $n$, which the
+  <p>At fixed $m$ and $n$, a larger eigenvalue $c$ makes a group louder when driven and quieter at rest; fixed $n$
+  alone orders only the resting variance of the mean, by $c$. Without $m$ and $n$ held fixed the two states need not be
+  ordered: with $n = 2$, $(c, m) = (1.05, 2)$ is quieter when driven than $(1, 1)$ but its members are louder at rest
+  ($5T\lambda/7$ against $2T\lambda/3$). The group's size $n$, which the
   fixed point leaves free (it depends on the start), enters only at rest.</p>
 
   <p><strong>Hypotheses.</strong> Equations (1) and (2) hold for any frozen weights that ground every neuron, with
   $T > 0$; (3) at any fixed point; (4) to (7) need an isolated group of exact copies and the unit gains of Part I (with
   a different gain on potentiation relative to decay for lateral synapses, $w/a$ and hence $r$ change). A simulation
-  stops after a finite time with every weight drifting by less than a small bound $r_{\max}$. Its <em>lost</em>
-  neurons, whose drives all stayed below $\theta$, have weights that are still decaying towards zero (each below
-  $r_{\max}/\lambda$); in the limit they are ungrounded and have no stationary statistics, so they are left out and
-  counted, and every other synapse that small is set to zero. The figure Details report how little this changes.</p>
+  stops with every weight drifting by less than a bound $\varepsilon$. A synapse is live if $\lambda w > \varepsilon$; a neuron with no
+  path of live synapses to an input is <em>lost</em> (its weights are small but positive). The figures leave lost
+  neurons out, with a count, and set every other synapse with $\lambda w \le \varepsilon$ to zero; the figure Details measure,
+  with the actual final weights, how little this changes, and count the lost neurons that
+  <a href="#hebb/hebb-rule-lost">section 2's lemma</a> shows are lost for good.</p>
 </details>

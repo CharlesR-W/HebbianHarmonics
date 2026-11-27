@@ -115,11 +115,13 @@ function makeCtx(tab, panel) {
       const url = `#${tab}${anchor ? "/" + anchor : ""}${qs ? "?" + qs : ""}`;     // the anchor survives
       if (url === location.hash) return;
       if (push) history.pushState(null, "", url); else history.replaceState(history.state, "", url);
-      ctx._last = location.hash;
+      ctx._last = location.hash; ctx._qs = qs;
     },
     onShow(fn) { hooks.show.push(fn); if (current === tab) fn(); },
     onHide(fn) { hooks.hide.push(fn); },
-    // fn(params) when the URL state changes from outside (a deep link clicked, back/forward) while this tab is shown
+    // fn(params, {force}) when the URL state changes from outside (a deep link clicked, back/forward) while this tab
+    // is shown, including when keys were removed (then params lacks them: fall back to your defaults). force: the
+    // reader re-clicked a link to the current state; re-apply it even if nothing changed. Make it idempotent.
     onParams(fn) { hooks.params.push(fn); },
     // async fn(anchorId) runs before the router looks up and scrolls to #<tab>/<anchorId>; use it to build the part
     // of the chapter that holds (or will create) that id. The router awaits every hook.
@@ -129,7 +131,7 @@ function makeCtx(tab, panel) {
     // re-run the shell's decoration (heading anchors, side notes, maths) on content added after init
     decorate: el => decorate(el || panel.querySelector("article.prose"), tab),
     slot(name) { return panel.querySelector(`[data-slot="${name}"]`); },
-    _hooks: hooks, _last: null,
+    _hooks: hooks, _last: null, _qs: "",    // last full hash shown; query string the page currently reflects
   };
   return ctx;
 }
@@ -150,6 +152,7 @@ async function loadChapter(tab) {
     decorate(article, tab);
     try {
       const mod = await import(`./ch_${src}.js`);
+      ctx._qs = ctx.params.toString();             // the state init reads; the router dispatches only changes from it
       if (typeof mod.init === "function") await mod.init(panel, ctx);
       decorate(article, tab);          // the chapter may have added headings, maths or side notes
     } catch (e) {
@@ -162,7 +165,12 @@ async function loadChapter(tab) {
   return rec.loaded;
 }
 
-async function route() {
+// Every navigation gets a number; work left over from an older navigation (a slow chapter or section load, a
+// scheduled scroll) checks it after each await and gives up if a newer navigation has started.
+let navGen = 0;
+async function route(opts) {
+  const gen = ++navGen, stale = () => gen !== navGen, force = opts?.force === true;
+  releaseHold?.();                                   // a newer navigation cancels the previous scroll hold
   redirect();
   let { tab, anchor, params } = parseHash();
   if (!tabsById.has(tab)) {
@@ -181,28 +189,32 @@ async function route() {
   document.title = meta.title;
   const firstLoad = !chapters[tab];
   await loadChapter(tab);
-  if (current !== tab) return;                       // the reader moved on while it loaded
-  const ctx = chapters[tab].ctx;
-  // returning to a chapter through its bare tab link: put its last state back in the URL
-  if (!firstLoad && !anchor && ![...params.keys()].length && ctx._last && ctx._last !== location.hash) {
+  if (stale()) return;                               // the reader moved on while it loaded
+  const ctx = chapters[tab].ctx, qs = ctx.params.toString();   // re-read: a first init may have written its defaults
+  if (!firstLoad && !anchor && !params.toString() && !force && ctx._last && ctx._last !== location.hash) {
+    // returning to a page through its bare tab link (#tab): put its last state back in the URL, nothing to apply
     history.replaceState(history.state, "", ctx._last);
-  } else if (!firstLoad && location.hash !== ctx._last && [...params.keys()].length) {
-    ctx._hooks.params.forEach(f => f(params));           // new state from outside (deep link, back/forward)
+  } else if (qs !== ctx._qs || force) {
+    // any other link, back/forward: apply exactly the state it carries, so a removed key means that key's default
+    ctx._qs = qs;
+    ctx._hooks.params.forEach(f => f(new URLSearchParams(qs), { force }));
   }
-  if ([...ctx.params.keys()].length || !ctx._last) ctx._last = location.hash;
+  ctx._last = location.hash;
   if (changed) ctx._hooks.show.forEach(f => f());
   // keep the selected tab visible in the scrolling tab strip on phones
   if (navTab) document.querySelector(`.tablist a[data-tab="${navTab}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (anchor) {
-    for (const f of ctx._hooks.anchor) { try { await f(anchor); } catch (e) { console.error(`anchor ${anchor}:`, e); } }
-    if (current !== tab) return;
+    for (const f of ctx._hooks.anchor) {
+      try { await f(anchor); } catch (e) { console.error(`anchor ${anchor}:`, e); }
+      if (stale()) return;
+    }
   }
   const target = anchor && panelOf(tab).querySelector(`#${CSS.escape(anchor)}`);
   if (target) {
     // open the <details> the link names and every closed <details> around it, then land on it
     if (target.matches("details")) target.open = true;
     for (let d = target.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
-    requestAnimationFrame(() => { target.scrollIntoView({ block: "start" }); holdOn(target); });
+    requestAnimationFrame(() => { if (stale()) return; target.scrollIntoView({ block: "start" }); holdOn(target); });
   } else if (changed) window.scrollTo(0, 0);
 }
 
@@ -221,13 +233,20 @@ function holdOn(target) {
   releaseHold = release;
 }
 
-window.addEventListener("hashchange", route);
-// a link to the hash we are already on (e.g. a tour link clicked twice) still re-applies its state, and a link to
-// the anchor we are already on scrolls to it again
+window.addEventListener("hashchange", () => route());
+// An in-page link to an anchor of the page being read (#tab/id, no state: contents list, heading anchors, "see the
+// derivation") keeps the page's current state, so following it does not reset the figures. A link to the hash we are
+// already on (e.g. a tour link clicked twice) still re-applies its state, and one to the current anchor scrolls again.
 document.addEventListener("click", e => {
-  const a = e.target.closest("a[href^='#']"), href = a?.getAttribute("href");
-  if (!a || href !== location.hash || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-  if (href.includes("?")) { e.preventDefault(); const c = chapters[current]; if (c) c.ctx._last = null; route(); }
+  const a = e.target.closest("a[href^='#']");
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+  let href = a.getAttribute("href");
+  if (!href.includes("?") && href.startsWith(`#${current}/`) && a.closest(".tab-panel")?.dataset.tab === current) {
+    const h = parseHash(), qs = h.tab === current ? h.params.toString() : "";
+    if (qs) { href += "?" + qs; e.preventDefault(); if (href !== location.hash) location.hash = href; else route(); return; }
+  }
+  if (href !== location.hash) return;
+  if (href.includes("?")) { e.preventDefault(); route({ force: true }); }
   else if (href.includes("/")) { e.preventDefault(); route(); }
 });
 document.addEventListener("visibilitychange", () => {
@@ -237,6 +256,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function start() {
-  if (window.renderMathInElement) route(); else window.addEventListener("load", route, { once: true });
+  if (window.renderMathInElement) route(); else window.addEventListener("load", () => route(), { once: true });
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

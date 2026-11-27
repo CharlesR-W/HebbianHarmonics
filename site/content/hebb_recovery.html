@@ -13,7 +13,8 @@ inputs' second moment $C$; the question is how many.</p>
     <div data-slot="hebb-recovery-same" class="hr-same-slot"></div>
   </div>
   <figcaption>Read left to right: the learned weights, the mixtures $H$ computed from them, what each group of copies
-  measures ($(Ch)_b = \theta + \lambda w_b$ on its live inputs, only $\le \theta$ on the others), and the smallest second
+  measures (on a live input $(Ch)_b = \theta + \lambda w_b$ to within the final drift $r$; on a dormant one only
+  $(Ch)_b \le \theta + \lambda w_b + r$), and the smallest second
   moment consistent with all of it, next to the truth on one colour scale. Below, one neuron whose weights fit two
   different second moments: the weights cannot even tell whether the eigenvalue they measure is the top one.</figcaption>
   <details class="fig-details"><summary>Details</summary>
@@ -28,8 +29,8 @@ inputs' second moment $C$; the question is how many.</p>
     curves.</div>
   <div data-slot="hebb-recovery-pool" class="hr-pool-slot"><p class="hr-loading">Loading…</p></div>
   <figcaption>Left: independent equations against the number of thresholds pooled (line: average over random sets of
-  thresholds; band: smallest to largest); right: the completion's error, with the share of $C$ that the equations do
-  not reach at all. The small maps show the completion as thresholds are added; the table repeats the full pooling for
+  thresholds; band: smallest to largest); right: the completion's error, with the share of $C$ invisible to the live
+  measurement directions. The small maps show the completion as thresholds are added; the table repeats the full pooling for
   other second moments, and for random ones about half of $C$ stays out of reach.</figcaption>
   <details class="fig-details"><summary>Details</summary>
     <div data-slot="hebb-recovery-details2"><p>Loading…</p></div>
@@ -58,7 +59,7 @@ inputs' second moment $C$; the question is how many.</p>
   $h_i = e_c$); on a lateral synapse it bounds $h_i^\top C h_j$. A run stopped when the drift is below $r$ never has a
   weight exactly zero. A synapse with $\lambda w > r$ is live: its drive must be positive, so
   $|m - \theta - \lambda w| \le r$. Any other synapse is dormant and gives only $m \le \theta + \lambda w + r$. Synapses
-  of lost neurons (no live path to an input) are not used.</p>
+  of lost neurons (ended with no live synapse path to an input) are not used.</p>
 
   <p><strong>An isolated group of copies gives one eigenpair.</strong> Take a group of copies with input weights $w_b$,
   support $S = \{b : w_b > 0\}$ and $a = \sum_b w_b$, and suppose it is isolated: no live lateral synapse to a neuron
@@ -74,7 +75,8 @@ inputs' second moment $C$; the question is how many.</p>
   the vector $C_{SS} h_S$, i.e. one eigenpair $(c, h_S)$ of $A_{SS}$; the rest of $C$ enters only through (3). Any
   symmetric $X$ with $X_{S_k S_k} (h_k)_{S_k} = 0$ for every group can then be added to $C$ without changing a single
   weight, as long as $C + X$ stays positive semidefinite and within the bounds (3). Groups of copies joined by live
-  lateral synapses also exist as exact fixed points; for them $h \ne w/a$ and (4) fails, while (1) to (3) still hold.
+  lateral synapses also exist as exact fixed points; for them $h = w/a$ and (4) are not guaranteed (they hold when the
+  net lateral pull on the group vanishes), while (1) to (3) always hold.
   Every group in the runs shown here was isolated (figure Details).</p>
 
   <p><strong>Two second moments, the same weights.</strong> Take $B = 2$, $\theta = 0.2$, $\lambda = 1$ and one neuron
@@ -88,9 +90,9 @@ inputs' second moment $C$; the question is how many.</p>
   along $(1, -1)$, so the measured eigenvalue is the top one for $\beta \ge 0.2$ ($C_1$) and not for $\beta < 0.2$
   ($C_2$). For the single neuron, a perturbation $\delta$ with $\mathbf 1^\top \delta = 0$ leaves $a$ unchanged and moves
   $h$ by $\delta / a$, so on the support $\dot\delta = (A - cI)\,\delta / a$: along $(1, -1)$ it grows at rate
-  $0.4 - 2\beta$, decaying under $C_1$ and growing under $C_2$. The weights cannot certify that a measured eigenvalue is
-  the top one; that takes the further assumption that the network sits at a stable fixed point, which is not a linear
-  equation on $C$.</p>
+  $0.4 - 2\beta$, decaying under $C_1$ and growing under $C_2$. So these weights do not determine whether the measured eigenvalue is the top
+  one; assuming a stable fixed point would exclude $C_2$. In general it depends on the feasible set: a single-input
+  group, or enough pooled equations to fix $C_{SS}$, does certify it.</p>
 
   <p><strong>The completion.</strong> At an exact fixed point the figures' choice would be</p>
   <div class="eq" id="hebb-recovery-eq-completion" data-num="6">$$\hat C = \operatorname*{arg\,min}_{C \succeq 0}
@@ -131,8 +133,9 @@ inputs' second moment $C$; the question is how many.</p>
   centred), give $C = \operatorname{diag}(p)$, whose diagonal is the distribution $p$. Knowing that $C$ is diagonal
   leaves $B$ entries with $B - 1$ degrees of freedom, since they sum to one. Each live input synapse gives one entry
   directly: (1) reads $p_b\, h_{ib} = \theta + \lambda w_{ib}$, so $p_b = (\theta + \lambda w_{ib}) / h_{ib}$. If one
-  symbol is unread, normalisation gives it. A symbol with no live input synapse anywhere gets only the bounds (3),
-  $p_b\, h_{ib} \le \theta$, which say little when its column of $H$ is near zero.
+  symbol is unread, normalisation gives it. At an exact fixed point a symbol with no live input synapse anywhere has a
+  zero column of $H$, so (3) says nothing about it; in a finite run that column is small but positive and the dormant
+  bounds still constrain it.
   <span data-slot="hebb-recovery-onehot"></span></p>
   <p><em>A case where step (iii) fails.</em> With $g = x$, a standard Gaussian vector and a vector of independent fair
   $\pm 1$ signs both have $C = I$. The mean-field rule sees only $C$, so every fixed point of one is a fixed point of

@@ -7,9 +7,10 @@ Writes site/data/hebb/spont/{sweep,show}.json.
 Training: core.canonical_params() (rectified rule, unit gains, zero floor), complete potential wiring, zero-mean
 synthetic inputs (second moment C = Sigma), random start core.create_state, Euler steps until the drift of every weight
 is below RES. Synapses are classified at the final drift bound r (core.classify_synapses): resolved live (lambda w > r)
-or dormant (lambda w <= r). A neuron with no resolved live path to an input is "lost": every drive it sees stays below
-theta, so its weights only decay towards zero; in the limit it is ungrounded and has no stationary spontaneous
-statistics. Lost neurons are counted and left out.
+or dormant (lambda w <= r). A neuron that ends with no resolved live path to an input is "lost" (an
+operational definition at the final drift r; its weights are still positive). Lost neurons are counted and left out;
+the effect of leaving them out is measured with the actual final weights (field 'actual'), and the lost neurons covered
+by section 2's lemma (input moments all at or below theta at the start, lateral weights starting at zero) are counted.
 
 The network analysed: resolved live synapses keep their weight, dormant synapses (lambda w <= r) are set to 0, lost
 neurons are removed. The difference from the actual final weights is measured (field 'actual'). On the kept neurons R:
@@ -184,6 +185,12 @@ def sweep_unit(arg):
     C = FAMILIES[fam][1]()
     state, P, steps, r, H = train(C, N_SWEEP, theta, seed)
     s, _ = analyse(state, C, P, r, H)
+    # section 2's lemma (lateral weights start at zero): a neuron whose input moments (C h_i)_b all start at or below
+    # theta keeps its mixture and no synapse of it ever grows
+    _, b0, _, _ = core.create_state(N_SWEEP, len(C), seed=seed)
+    below = np.flatnonzero((b0 / b0.sum(1, keepdims=True) @ C).max(1) <= theta)
+    lost = set(core.classify_synapses(*state, P, r, previous_H=H)['lost_neurons'])
+    s.update(n_start_below=int(len(below)), n_lost_start_below=int(len(lost & set(below.tolist()))))
     return dict(family=fam, kind=FAMILIES[fam][0], theta=theta, seed=seed, steps=steps,
                 t=r6(steps * P.dt), converged=bool(r < RES), **s)
 
@@ -234,7 +241,9 @@ def main():
         units='T = tau = 1; inputs zero-mean, so the second moment C equals the covariance Sigma',
         reading='resolved live synapses (lambda w > r) keep their weight, dormant ones (lambda w <= r) -> 0; lost neurons '
                 '(no resolved live path to an input) are left out and counted in n_lost',
-        n_lost='lost neurons; n_dormant, max_dormant: number and largest weight of the dormant synapses set to 0',
+        n_lost='lost neurons (ended with no resolved live path to an input); n_dormant, max_dormant: number and largest '
+               'weight of the dormant synapses set to 0; n_start_below: neurons whose input moments all start at or below '
+               'theta (section 2 lemma: lost for good); n_lost_start_below: lost neurons of that kind',
         fields={
             'identity_err': 'max over resolved pairs i != j of |-lambda (C_sp^-1)_ij - [C_ev,ij - theta]_+|',
             'groups[]': 'connected components of resolved live lateral synapses, largest first: n, mean mixture h, '
