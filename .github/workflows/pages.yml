@@ -1,4 +1,7 @@
 name: Deploy site to Pages
+# The live site is `site/` on main. If the branch `onsite-rebuild` exists, its `site/` is also published
+# under /next/ as a staging preview. To re-publish the preview after pushing that branch:
+#   gh workflow run pages.yml --ref main
 on:
   push:
     branches: [main]
@@ -18,9 +21,23 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the staging branch
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: onsite-rebuild
+          path: _staging
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -r site/. _site/
+          if [ -d _staging/site ]; then
+            rm -rf _site/next
+            cp -r _staging/site _site/next
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
