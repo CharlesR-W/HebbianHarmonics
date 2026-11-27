@@ -56,8 +56,8 @@ inputs' second moment $C$; the question is how many.</p>
   (2) are known linear functions of the unknown symmetric matrix $C$: $\langle C, e_b h_i^\top\rangle$ and
   $\langle C, h_i h_j^\top\rangle$. $C$ has $B(B+1)/2$ free entries (78 for $B = 12$). On an input synapse, (3) bounds
   $(C h_i)_b = \sum_c h_{ic} C_{bc}$, an average of row $b$ of $C$ weighted by $h_i$ (a single entry only when
-  $h_i = e_c$); on a lateral synapse it bounds $h_i^\top C h_j$. A run stopped when the drift is below $r$ never has a
-  weight exactly zero. A synapse with $\lambda w > r$ is live: its drive must be positive, so
+  $h_i = e_c$); on a lateral synapse it bounds $h_i^\top C h_j$. In a run stopped at largest drift $r$, a weight that started positive is still
+  positive. A synapse with $\lambda w > r$ is live: its drive must be positive, so
   $|m - \theta - \lambda w| \le r$. Any other synapse is dormant and gives only $m \le \theta + \lambda w + r$. Synapses
   of lost neurons (ended with no live synapse path to an input) are not used.</p>
 
@@ -134,8 +134,8 @@ inputs' second moment $C$; the question is how many.</p>
   leaves $B$ entries with $B - 1$ degrees of freedom, since they sum to one. Each live input synapse gives one entry
   directly: (1) reads $p_b\, h_{ib} = \theta + \lambda w_{ib}$, so $p_b = (\theta + \lambda w_{ib}) / h_{ib}$. If one
   symbol is unread, normalisation gives it. At an exact fixed point a symbol with no live input synapse anywhere has a
-  zero column of $H$, so (3) says nothing about it; in a finite run that column is small but positive and the dormant
-  bounds still constrain it.
+  zero column of $H$, so (3) says nothing about it; in a finite run the
+  dormant bound reads $p_b\,h_{ib} \le \theta + \lambda w_{ib} + r$ with the actual $h_{ib}$, and may or may not add information.
   <span data-slot="hebb-recovery-onehot"></span></p>
   <p><em>A case where step (iii) fails.</em> With $g = x$, a standard Gaussian vector and a vector of independent fair
   $\pm 1$ signs both have $C = I$. The mean-field rule sees only $C$, so every fixed point of one is a fixed point of

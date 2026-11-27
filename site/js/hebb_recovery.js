@@ -124,7 +124,7 @@ function measured(el, ex, th, B, lam) {
         hit.addEventListener("pointermove", ev => ui.showTip(ev.clientX, ev.clientY, ui.tipRows(`group ${k + 1}, input ${gl(b)}`, [
           { name: "θ + λw", value: ui.fmt(v, 4) }, { name: "true (Ch)", value: ui.fmt(g.Ch[b], 4) }, { name: "share h", value: ui.fmt(g.h[b], 3) }], "live input synapse: (Ch) = θ + λw to within the drift r")));
       } else {
-        const yc = sc(th);
+        const yc = sc(th + lam * g.w[b] + ex.residual);      // the dormant bound, not the threshold
         svgEl("path", { d: `M${x + colW * .22},${yc}H${x + colW * .78}M${x + colW * .5},${yc}V${base}`, stroke: P.mute, "stroke-width": 1.2, "stroke-dasharray": null, fill: "none", opacity: .7 }, svg);
         hit.addEventListener("pointermove", ev => ui.showTip(ev.clientX, ev.clientY, ui.tipRows(`group ${k + 1}, input ${gl(b)}`, [
           { name: "known only", value: `≤ θ + λw + r = ${ui.fmt(th + lam * g.w[b] + ex.residual, 4)}` }, { name: "true (Ch)", value: ui.fmt(g.Ch[b], 4) }], "dormant synapse: a bound on a weighted average")));

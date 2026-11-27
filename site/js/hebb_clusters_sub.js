@@ -105,7 +105,7 @@ export function mountSub(slot, ctx) {
         row.append(lab, ui.h("td", { class: "num", text: "–" }), ui.h("td", { class: "num", text: "–" }), ui.h("td", { class: "cs-note", text: inS(b) ? "" : "no mixture to test" }));
       } else {
         const v = q.Ah[b];
-        const note = inS(b) ? `= c·h_b, its synapse holds` : v < 0 ? "below threshold: its synapse decays" : "above threshold: its synapse would grow";
+        const note = inS(b) ? (q.c > 0 ? `= c·h_b, its synapse holds` : `= c·h_b ≤ 0: its synapse decays`) : v < 0 ? "below threshold: its synapse decays" : "above threshold: its synapse would grow";
         row.append(lab, ui.h("td", { class: "num", text: f3(q.h[b]) }), ui.h("td", { class: `num ${!inS(b) ? (v < 0 ? "good" : "bad") : ""}`, text: f3(v) }),
           ui.h("td", { class: "cs-note", text: note }));
       }

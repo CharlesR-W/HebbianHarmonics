@@ -94,7 +94,7 @@ export async function init(root, ctx) {
       const spread = Math.max(0, ...g.map(x => x.spread));
       status.innerHTML = (run.converged ? `Settled at t = ${ui.fmtFixed(run.tEnd, 1)}: ` : `Stopped at t = ${ui.fmtFixed(run.tEnd, 0)}, still moving: `) +
         (g.length ? `<b>${g.length} group${g.length > 1 ? "s" : ""}</b> of ${g.map(x => x.mem.length).join(", ")} neurons, ` +
-          `whose members' mixtures differ by at most ${sci(spread)}` : "no neuron kept a synapse") +
+          `whose members' mixtures differ by at most ${sci(spread)}` : "no neuron ended with a live synapse path to an input") +
         (nL ? `; <b>${nL}</b> neuron${nL > 1 ? "s" : ""} ended with no live synapse path to an input.` : ".");
     } else {
       const live = pts.filter(q => !q.lost).length;

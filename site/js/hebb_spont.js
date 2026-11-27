@@ -76,7 +76,7 @@ export async function init(root, ctx) {
 
   try { views.push(corrFigure(ctx.slot("corr"), picker)); } catch (e) { fail(ctx.slot("corr"), e); }
   const lostNote = `A <em>lost</em> neuron ended the run with no path of live synapses ($\\lambda w$ above the final
-    drift) to an input; its weights are small but positive. Lost neurons are left out (counted), and every other synapse
+    drift) to an input; its input weights are small but positive. Lost neurons are left out (counted), and every other synapse
     with $\\lambda w$ below the final drift is set to zero`;
   const details1 = s => {
     const S = s.summary, L = s.langevin;
@@ -108,7 +108,7 @@ export async function init(root, ctx) {
   const evLo = Math.min(...evB.map(r => r.r_ev_between)), evHi = Math.max(...evB.map(r => r.r_ev_between));
   const spB = Math.max(...evB.map(r => r.r_sp_between_absmax));
   fill("ident", `in the ${kept.length} trained networks of the second figure with two or more neurons left, the two
-    sides agree to within ${sci(maxIdent)}; the runs stop once no weight drifts faster than ${sci(RES)}.`);
+    sides agree off the diagonal to within ${sci(maxIdent)}; the runs stop once no weight drifts faster than ${sci(RES)}.`);
 
   // loudness: within each network with three or more groups, rank correlation of driven and at-rest member variance
   const many = runs.filter(r => r.groups.length >= 3);

@@ -138,8 +138,8 @@ $\theta$ when $\theta &gt; 0$ and $\kappa a &lt; 1$. For other inputs the choice
   <p><b>Gaussian inputs.</b> For centred Gaussian $g \sim \mathcal N(0, \Sigma_g)$ with $\Sigma_g$ nonsingular and any
   Lipschitz $f$, integration by parts against the Gaussian density gives Stein's lemma, $\mathbb E[g\,f(g)] = \Sigma_g\,\mathbb E[\nabla f(g)]$. Each
   $F_i$ is Lipschitz by (<a href="#hebb/hebb-nonlinear-eq-mono">4</a>), so in every network the input moments are those of
-  the linear function $g \mapsto \bar h_i\cdot g$, where $\bar h_i := \mathbb E_g[J_i(g)]$ is row $i$ of the average
-  Jacobian (non-negative, summing to $\mathbf 1^\top\bar h_i \le 1$, so not in general a mixture of the inputs alone):</p>
+  the linear function $g \mapsto \bar h_i\cdot g$, where $\bar h_i := \mathbb E_g[J_{i\cdot}(g)]^\top$ is row $i$ of the average
+  Jacobian, written as a column (non-negative, summing to $\mathbf 1^\top\bar h_i \le 1$, so not in general a mixture of the inputs alone):</p>
   <div class="eq" id="hebb-nonlinear-eq-stein" data-num="9">$$\langle F_i, e_b\rangle = (\Sigma_g\,\bar h_i)_b .$$</div>
   <p>With a mean, $g \sim \mathcal N(\mu, \Sigma_g)$, add $\mu_b\,\mathbb E[F_i]$. The lateral moments
   $\langle F_i, F_j\rangle$ do not reduce to the average embeddings in this way.</p>

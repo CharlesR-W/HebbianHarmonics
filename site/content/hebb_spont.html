@@ -1,8 +1,8 @@
 <h2>Spontaneous activity</h2>
 
 <p class="lede">Train a network, freeze its weights, silence the inputs and give every neuron its own noise. At any
-fixed point the resting covariance is the inverse of a grounded Laplacian whose conductances are the driven second
-moments above threshold; in an isolated group of copies, which every group in these runs was, two members share only
+fixed point the resting covariance is $\lambda T$ times the inverse of a grounded Laplacian whose conductances are the
+driven second moments above threshold; in an isolated group of copies, which every group in these runs was, two members share only
 $1/(1+m)$ of their fluctuations, with $m$ the effective number of inputs the group listens to.</p>
 
 <figure class="fig wide card" id="hebb-spont-fig-corr">
@@ -132,7 +132,7 @@ members only loosely follow each other</summary>
   $T > 0$; (3) at any fixed point; (4) to (7) need an isolated group of exact copies and the unit gains of Part I (with
   a different gain on potentiation relative to decay for lateral synapses, $w/a$ and hence $r$ change). A simulation
   stops with every weight drifting by less than a bound $\varepsilon$. A synapse is live if $\lambda w > \varepsilon$; a neuron with no
-  path of live synapses to an input is <em>lost</em> (its weights are small but positive). The figures leave lost
+  path of live synapses to an input is <em>lost</em> (its input weights are small but positive). The figures leave lost
   neurons out, with a count, and set every other synapse with $\lambda w \le \varepsilon$ to zero; the figure Details measure,
   with the actual final weights, how little this changes, and count the lost neurons that
   <a href="#hebb/hebb-rule-lost">section 2's lemma</a> shows are lost for good.</p>

@@ -167,9 +167,10 @@ async function loadChapter(tab) {
 
 // Every navigation gets a number; work left over from an older navigation (a slow chapter or section load, a
 // scheduled scroll) checks it after each await and gives up if a newer navigation has started.
-let navGen = 0;
+let navGen = 0, tabClick = false;                    // tabClick: the reader just clicked a bare tab link (#tab)
 async function route(opts) {
-  const gen = ++navGen, stale = () => gen !== navGen, force = opts?.force === true;
+  const gen = ++navGen, stale = () => gen !== navGen, force = opts?.force === true, viaTab = tabClick;
+  tabClick = false;
   releaseHold?.();                                   // a newer navigation cancels the previous scroll hold
   redirect();
   let { tab, anchor, params } = parseHash();
@@ -191,9 +192,10 @@ async function route(opts) {
   await loadChapter(tab);
   if (stale()) return;                               // the reader moved on while it loaded
   const ctx = chapters[tab].ctx, qs = ctx.params.toString();   // re-read: a first init may have written its defaults
-  if (!firstLoad && !anchor && !params.toString() && !force && ctx._last && ctx._last !== location.hash) {
-    // returning to a page through its bare tab link (#tab): put its last state back in the URL, nothing to apply
-    history.replaceState(history.state, "", ctx._last);
+  if (viaTab && !firstLoad && !anchor && !params.toString() && !force && ctx._qs) {
+    // returning to a page by clicking its bare tab link (#tab): put its last state (not its last anchor) back in the
+    // URL, nothing to apply. Back/forward and typed addresses fall through and apply exactly what they carry.
+    history.replaceState(history.state, "", `#${tab}?${ctx._qs}`);
   } else if (qs !== ctx._qs || force) {
     // any other link, back/forward: apply exactly the state it carries, so a removed key means that key's default
     ctx._qs = qs;
@@ -241,6 +243,7 @@ document.addEventListener("click", e => {
   const a = e.target.closest("a[href^='#']");
   if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
   let href = a.getAttribute("href");
+  tabClick = /^#[\w-]+$/.test(href) && href !== location.hash;
   if (!href.includes("?") && href.startsWith(`#${current}/`) && a.closest(".tab-panel")?.dataset.tab === current) {
     const h = parseHash(), qs = h.tab === current ? h.params.toString() : "";
     if (qs) { href += "?" + qs; e.preventDefault(); if (href !== location.hash) location.hash = href; else route(); return; }

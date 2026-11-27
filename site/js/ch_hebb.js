@@ -6,7 +6,7 @@
 export const SECTIONS = [
   ["model", "The model and the harmonic embedding"],
   ["rule", "Hebb's rule in the embedding"],
-  ["clusters", "Clusters are top eigenvectors of principal submatrices"],
+  ["clusters", "Where groups sit: eigenvectors of principal submatrices"],
   ["recovery", "Reading the input statistics out of the weights"],
   ["spont", "Spontaneous activity"],
   ["nonlinear", "Nonlinear neurons from an on-site potential"],

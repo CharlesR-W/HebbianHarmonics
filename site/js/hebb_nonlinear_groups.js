@@ -178,7 +178,7 @@ function groupsDetails(el, gate) {
   antithetically and whitened so that the bank's second moment is exactly $\\Sigma_g$), projected Euler with $dt = ${c.params.dt}$
   (weights kept non-negative, no minimum conductance) from a random start (seeds ${c.seeds.join(", ")}), stopped when the largest
   drift is below $${e(c.target_drift)}$. A synapse is live when $\\lambda w$ exceeds that drift and dormant otherwise; a neuron
-  is lost when it ends with no path of live synapses to an input (its weights are still positive). Equilibria are exact: semismooth Newton on the piecewise-linear
+  is lost when it ends with no path of live synapses to an input (the weights it started with are still positive). Equilibria are exact: semismooth Newton on the piecewise-linear
   node equations, each step solved without cancellation and accepted only when its activity pattern is self-consistent
   (largest node-equation residual at the end states ${e(Math.max(hom.node_residual, het.node_residual, hard.node_residual))}).
   Groups: single linkage on the normalised average local embedding $\\bar h_i/\\mathbf 1^\\top\\bar h_i$ of the neurons that are
@@ -217,8 +217,8 @@ function groupsDetails(el, gate) {
   threshold, which keeps the products of its wired members above $\\theta$ (at least ${rng(cl, u => u.min_live_product)};
   mean voltage ${rng(cl, u => u.mean_F)} against a highest threshold of ${rng(cl, u => u.t_max)}); only on the
   ${rng(cl, u => 100 * u.above_tmax_fraction, 0)}% of stimuli that lift every member above its threshold does a set follow the
-  input mixture its decaying input synapses keep. Every input moment stays below $\\theta$ (at most
-  ${fx(Math.max(...cl.map(u => u.max_input_moment)), 2)}), and none regained an input over the run. It keeps a positive path to the inputs but no live one, so the derivation, which assumes a grounded network of live
+  input mixture its decaying input synapses keep. At the end of the run every input moment was below $\\theta$ (at most
+  ${fx(Math.max(...cl.map(u => u.max_input_moment)), 2)}). Such a set keeps a positive path to the inputs but no live one, so the derivation, which assumes a grounded network of live
   synapses, does not describe it.</p>
   <p><b>Linear network</b> on the same inputs: ${H.linear.runs} runs (one per setting and seed), all converged, ${H.linear.lost}
   lost neurons. <b>Checks:</b> at $dt = ${chk.half_dt}$ (${chk.dt_runs} runs, both potentials, seed 1), ${chk.dt_same} of

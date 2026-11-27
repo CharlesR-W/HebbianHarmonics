@@ -303,6 +303,11 @@ export function mountBig(slot, ctx, data) {
       panels: ev4.map((v, k) => ({ title: `eigenvector ${k + 1}`, sub: `eigenvalue ${ui.fmtFixed(cv.eigvals[k], 2)}`, values: v, color: P.ink2 })) });
   }
   draw();
+  ctx.onParams(p => {                                 // a removed key restores its default
+    const k = p.get("bk") ?? "hier16", t = +(p.get("bt") ?? 0.35);
+    const nx = pick.find(r => r.key === k && Math.abs(r.theta - t) < 1e-9) || pick[0];
+    if (nx !== cur) { cur = nx; sel.set(`${cur.key}@${cur.theta}`); draw(); }
+  });
   const withG = runs.filter(r => r.groups.length);
   return {
     nRuns: runs.length, nWith: withG.length, allOn: runs.every(r => r.n_on === r.n_groups), same: runs.every(r => r.groups.every(g => g.same_inputs)),
