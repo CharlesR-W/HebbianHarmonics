@@ -91,8 +91,8 @@ members only loosely follow each other</summary>
   per unit time). The diagonal is determined the same way,
   $\lambda T\, (C^{\mathrm{sp}})^{-1}_{ii} = \sum_{j \ne i} [(HCH^\top)_{ij} - \theta]_+ + \sum_b [(Ch_i)_b - \theta]_+$.
   So $C^{\mathrm{sp}} = \lambda T D^{-1}$, where $D$ is the grounded Laplacian with conductances $[(HCH^\top)_{ij} -
-  \theta]_+$ between neurons and $[(Ch_i)_b - \theta]_+$ to inputs: the driven statistics above threshold fix the
-  precision, with a sign change off the diagonal and the input drives on it, not the covariance itself. For inputs with a non-zero mean the same holds with the uncentred
+  \theta]_+$ between neurons and $[(Ch_i)_b - \theta]_+$ to inputs: the driven statistics above threshold give the
+  scaled precision directly, with a sign change off the diagonal and the input drives on it; inverting it gives the covariance. For inputs with a non-zero mean the same holds with the uncentred
   $C = \Sigma_g + \mu\mu^\top$.</p>
 
   <p><strong>An isolated group of copies.</strong> Assume further that $n \ge 2$ neurons are copies with a common
