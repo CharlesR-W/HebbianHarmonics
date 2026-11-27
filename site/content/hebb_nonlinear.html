@@ -1,22 +1,21 @@
 <h2>Nonlinear neurons from an on-site potential</h2>
 
 <p>Give each neuron a convex on-site potential $V_i(u_i)$ whose stiffness changes at a threshold, and its voltage
-becomes a nonlinear response function $u_i = F_i(g)$ of the stimulus, which Hebb's rule compares through
-$\mathbb E_g[F_i F_j]$, the inner product of functions of the stimulus, in place of $C$. For centred Gaussian inputs an
-isolated group of identical neurons at a fixed point still satisfies section 3's condition, a positive eigenvector of a
-principal submatrix, but of $\Sigma_g - \theta_{\rm eff}\mathbf 1\mathbf 1^\top$ with a threshold
-$\theta_{\rm eff} = \theta/(\kappa a) \ge \theta$ of its own. For other inputs the choice depends on more than the
-covariance.</p>
+becomes a nonlinear response function $u_i = F_i(g)$, which Hebb's rule compares through $\mathbb E_g[F_i F_j]$ instead of
+through $C$. For centred Gaussian inputs an isolated group of identical neurons at a fixed point still satisfies
+<a href="#hebb/hebb-clusters">section 3</a>'s condition, a positive eigenvector of a principal submatrix, but of
+$\Sigma_g - \theta_{\rm eff}\mathbf 1\mathbf 1^\top$ with its own threshold $\theta_{\rm eff} = \theta/(\kappa a)$, above
+$\theta$ when $\theta &gt; 0$ and $\kappa a &lt; 1$. For other inputs the choice can depend on more than the covariance.</p>
 
 <figure class="fig wide card" id="hebb-nonlinear-fig-potential">
-  <div class="fig-title">A convex potential bends the neuron's response, and its average slope raises the threshold its synapses see</div>
+  <div class="fig-title">A convex potential bends the neuron's response, and its average slope divides the threshold its synapses see</div>
   <div class="fig-sub">Move the sliders. One neuron on its own, driven along its input direction.</div>
   <div data-slot="hebb-nonlinear-transfer" class="nl-slot nl-slot-transfer"><p class="u-help">loading…</p></div>
   <figcaption>(a) The potential: below its threshold $t$ it is the energy of a resistor of conductance $k$ to a battery held
   at $t$, which pulls the voltage up towards $t$. (b) The voltage against the input $x = h\cdot g$ (dashed: a linear
   neuron; shaded: how often each $x$ occurs for Gaussian inputs); the average slope $\kappa a$ is the fraction of a linear
   neuron's input–voltage moment $\mathbb E[g_b\,u]$ that this neuron keeps, and it divides the threshold:
-  $\theta_{\rm eff} = \theta/(\kappa a)$.</figcaption>
+  $\theta_{\rm eff} = \theta/(\kappa a)$, larger than $\theta$ only when $\theta &gt; 0$ and $\kappa a &lt; 1$.</figcaption>
   <details class="fig-details"><summary>Details</summary>
     <p>A single neuron with input weights $w = a h$ ($\sum_b h_b = 1$, total input conductance $a$) and no lateral
     synapses, so its current is $I = w\cdot g = a x$. Potential (<a href="#hebb/hebb-nonlinear-eq-V">3</a>) with
@@ -32,8 +31,8 @@ covariance.</p>
   <div class="fig-sub">Pick the input covariance and threshold, and whether the neurons share one threshold $t$. Hover a group.</div>
   <div data-slot="hebb-nonlinear-groups" class="nl-slot nl-slot-groups"><p class="u-help">loading…</p></div>
   <figcaption>Left, input space: each group of trained rectifying neurons (a dot that grows with its size) at its average
-  input mixture, rings at the isolated-group solutions (with spread thresholds, where members are not copies, a check at each
-  group's own $\theta_{\rm eff}$), diamonds at the groups of the linear network trained from the same start, crosses at lost
+  input mixture, rings at the valid top isolated-group solutions (with spread thresholds, where members are not copies,
+  post-training comparisons built from each group's own support and gain), diamonds at the groups of the linear network trained from the same start, crosses at lost
   neurons. Right: each group's response along its input direction, up to eight members (dashed: a linear neuron with the
   same mixture).</figcaption>
   <details class="fig-details"><summary>Details</summary>
@@ -139,8 +138,8 @@ covariance.</p>
   <p><b>Gaussian inputs.</b> For centred Gaussian $g \sim \mathcal N(0, \Sigma_g)$ with $\Sigma_g$ nonsingular and any
   Lipschitz $f$, integration by parts against the Gaussian density gives Stein's lemma, $\mathbb E[g\,f(g)] = \Sigma_g\,\mathbb E[\nabla f(g)]$. Each
   $F_i$ is Lipschitz by (<a href="#hebb/hebb-nonlinear-eq-mono">4</a>), so in every network the input moments are those of
-  a linear neuron whose embedding is the average local embedding $\bar h_i := \mathbb E_g[J_i(g)]$ (non-negative, summing
-  to $\mathbf 1^\top\bar h_i \le 1$):</p>
+  the linear function $g \mapsto \bar h_i\cdot g$, where $\bar h_i := \mathbb E_g[J_i(g)]$ is row $i$ of the average
+  Jacobian (non-negative, summing to $\mathbf 1^\top\bar h_i \le 1$, so not in general a mixture of the inputs alone):</p>
   <div class="eq" id="hebb-nonlinear-eq-stein" data-num="9">$$\langle F_i, e_b\rangle = (\Sigma_g\,\bar h_i)_b .$$</div>
   <p>With a mean, $g \sim \mathcal N(\mu, \Sigma_g)$, add $\mu_b\,\mathbb E[F_i]$. The lateral moments
   $\langle F_i, F_j\rangle$ do not reduce to the average embeddings in this way.</p>
@@ -208,6 +207,6 @@ covariance.</p>
   $\theta &lt; p_b$. Every symmetric input has $p_b = 1/2$; a centred exponential (skewness 2) has
   $p_b = \int_1^\infty (x - 1)^2 e^{-x}\,dx = 2/e \approx 0.736$, and its mirror image $1 - 2/e \approx 0.264$. All three
   have variance 1, so a linear neuron cannot tell them apart (single-input fixed points exist for $\theta &lt; 1$ on each),
-  while for rectifying copies with $k = 3$, $\lambda = 1$ they exist on the upward-skewed input up to $\theta = 0.736$ and
-  on the downward-skewed one only up to $0.264$: the selection depends on more than second moments. <span data-nl="skew-check">…</span></p>
+  while for rectifying copies with $k = 3$, $\lambda = 1$ they exist on the upward-skewed input only for $\theta &lt; 2/e$
+  and on the downward-skewed one only for $\theta &lt; 1 - 2/e$: here the selection depends on more than second moments. <span data-nl="skew-check">…</span></p>
 </details>

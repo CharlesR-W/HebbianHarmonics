@@ -108,7 +108,7 @@ def gth_solve(Wii, c, R):
 STATS = dict(fallback_samples=0, lu_fallbacks=0)
 
 
-def equilibrate(Wii, Wib, pot: Pot, G, U0=None, full_steps=12, max_iter=200):
+def equilibrate(Wii, Wib, pot: Pot, G, U0=None, full_steps=12, max_iter=200, return_distance=False):
     """Exact equilibrium by the semismooth Newton (active-set) iteration of hebb/onsite.py: on the current activity
     pattern (which neurons sit below their threshold) the node equations are the linear system
     (L + diag k) u = r + k t; its solution, computed by gth_solve (no cancellation when some anchors are tiny, as in
@@ -117,12 +117,16 @@ def equilibrate(Wii, Wib, pot: Pot, G, U0=None, full_steps=12, max_iter=200):
     test would not do: with weak anchors a wrong common voltage leaves a tiny gradient. Full steps can cycle when a set
     of neurons is anchored only by tiny conductances; after full_steps those samples continue with an exact line search
     on the energy along the Newton direction (a descent method on a strictly convex function), and any still not
-    accepted after max_iter finish with onsite.py's damped iteration (counted in STATS)."""
+    accepted after max_iter finish with onsite.py's damped iteration (counted in STATS). With return_distance, also
+    returns the signed distances D = u - t of the accepted solution, whose signs are the activity pattern; use them, not
+    the rounded voltages, wherever the pattern matters (a neuron held at its threshold by its potential while only tiny
+    conductances pull it has u - t far below the resolution of u)."""
     N, S = len(Wii), len(G)
     a = Wib.sum(1)
     rhs = G @ Wib.T
     if pot.linear:
-        return gth_solve(Wii, a[None], rhs.T[None])[0].T
+        U = gth_solve(Wii, a[None], rhs.T[None])[0].T
+        return (U, U - pot.t) if return_distance else U
     t, klo, khi = pot.t, pot.klo, pot.khi
     if U0 is None:
         kbar = 0.5 * (klo + khi)
@@ -189,7 +193,7 @@ def equilibrate(Wii, Wib, pot: Pot, G, U0=None, full_steps=12, max_iter=200):
         U[pending] = T; D[pending] = Dv
         pending = pending[((Dv < 0) != below).any(1)]
         if not len(pending):
-            return U
+            return (U, D) if return_distance else U
     # full steps can cycle when a set of neurons is anchored only by tiny conductances; finish those samples with the
     # same Newton direction and an exact line search on the (strictly convex, piecewise quadratic) energy
     for _ in range(max_iter):
@@ -200,7 +204,7 @@ def equilibrate(Wii, Wib, pot: Pot, G, U0=None, full_steps=12, max_iter=200):
         U[pending[ok]] = T[ok]; D[pending[ok]] = Dv[ok]
         pending, Up, T, below = pending[~ok], Up[~ok], T[~ok], below[~ok]
         if not len(pending):
-            return U
+            return (U, D) if return_distance else U
         al = _exact_step(Wii, a, rhs[pending], pot, Up, T - Up)
         U[pending] = Up + al[:, None] * (T - Up)
         Dn = U[pending] - t
@@ -212,7 +216,8 @@ def equilibrate(Wii, Wib, pot: Pot, G, U0=None, full_steps=12, max_iter=200):
         D[pending] = Dn
     STATS['fallback_samples'] += len(pending)
     U[pending] = equilibrate_ref(Wii, Wib, pot, G[pending], U0=U[pending])
-    return U
+    D[pending] = U[pending] - t
+    return (U, D) if return_distance else U
 
 
 def _exact_step(Wii, a, rhs, pot, U, p):
@@ -302,9 +307,11 @@ def train(state, G, P: core.Params, pot: Pot, max_time=300.0, target=1e-7, check
     return (Wii, Wib, Mii, Mib), n, r, U
 
 
-def local_embedding(Wii, Wib, pot: Pot, G, U, chunk=512):
-    """dF/dg at every sample: J_s = (L_II + diag V''(u_s))^{-1} W_IB, shape (S, N, B). V'' = klo below t, khi above."""
-    k = np.where(U - pot.t < 0, pot.klo, pot.khi)
+def local_embedding(Wii, Wib, pot: Pot, G, U, chunk=512, D=None):
+    """dF/dg at every sample: J_s = (L_II + diag V''(u_s))^{-1} W_IB, shape (S, N, B). V'' = klo below t, khi above.
+    Pass D, the signed distances from equilibrate(..., return_distance=True), so that the activity pattern is the
+    solver's accepted one; without D it is rebuilt from U, which is wrong for a neuron rounded onto its threshold."""
+    k = np.where((U - pot.t if D is None else D) < 0, pot.klo, pot.khi)
     a = Wib.sum(1)
     out = np.empty((len(G),) + Wib.shape)
     for s0 in range(0, len(G), chunk):
@@ -410,6 +417,12 @@ def selftest():
     for s_ in range(0, 200, 10):
         ref = _exact_rational(W3, B3, p3, G3[s_])
         assert np.abs(U3[s_] - ref).max() < 1e-9, (s_, U3[s_], ref)
+    # the Jacobian must use the accepted pattern: one neuron, threshold 1, input conductance 1e-18, klo = 3, inputs
+    # below threshold: u = (1e-18 g + 3) / (3 + 1e-18) rounds to exactly 1, yet dF/dg = 1e-18 / (3 + 1e-18)
+    W1, B1, p1 = np.zeros((1, 1)), np.array([[1e-18]]), Pot(np.array([1.0]), np.array([3.0]), np.array([0.0]))
+    G1 = np.array([[0.25], [0.75]])
+    U1, D1 = equilibrate(W1, B1, p1, G1, return_distance=True)
+    assert (D1 < 0).all() and np.abs(local_embedding(W1, B1, p1, G1, U1, D=D1)).max() < 1e-12
     assert STATS['fallback_samples'] == 0
     print('nonlinear_core selftest ok')
 

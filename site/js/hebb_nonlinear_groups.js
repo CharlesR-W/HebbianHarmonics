@@ -178,7 +178,7 @@ function groupsDetails(el, gate) {
   antithetically and whitened so that the bank's second moment is exactly $\\Sigma_g$), projected Euler with $dt = ${c.params.dt}$
   (weights kept non-negative, no minimum conductance) from a random start (seeds ${c.seeds.join(", ")}), stopped when the largest
   drift is below $${e(c.target_drift)}$. A synapse is live when $\\lambda w$ exceeds that drift and dormant otherwise; a neuron
-  is lost when no path of live synapses joins it to an input. Equilibria are exact: semismooth Newton on the piecewise-linear
+  is lost when it ends with no path of live synapses to an input (its weights are still positive). Equilibria are exact: semismooth Newton on the piecewise-linear
   node equations, each step solved without cancellation and accepted only when its activity pattern is self-consistent
   (largest node-equation residual at the end states ${e(Math.max(hom.node_residual, het.node_residual, hard.node_residual))}).
   Groups: single linkage on the normalised average local embedding $\\bar h_i/\\mathbf 1^\\top\\bar h_i$ of the neurons that are
@@ -196,9 +196,9 @@ function groupsDetails(el, gate) {
   same checks to ${e(hard.max_nearest_part_l1)}). Counted per run, ${hom.predicted_occupied} of the ${hom.predicted_valid_top}
   valid top solutions get a group; of the ${hom.distinct_parts} distinct ones (setting and support), ${hom.distinct_parts_occupied}
   get a group in at least one seed. ${hom.lost} of ${hom.neurons} neurons end lost, in ${hom.runs_with_lost} runs, all at
-  $\\theta = ${hom.lost_thetas.join("$ or $")}$. Every one of them has all its synapses dormant: none of its products reaches
-  $\\theta$ (its largest input moment is at least ${fx(Math.min(...hom.lost_runs.map(u => u.theta - u.max_input_moment)), 2)}
-  below $\\theta$), so its weights only decay.</p>
+  $\\theta = ${hom.lost_thetas.join("$ or $")}$. Every one of them ended with all its synapses dormant and its weights still
+  decaying (its largest input moment at least ${fx(Math.min(...hom.lost_runs.map(u => u.theta - u.max_input_moment)), 2)}
+  below $\\theta$).</p>
   <p><b>Spread thresholds</b> ($t_i \\sim \\mathcal N(0, ${c.potentials.heterog.t_sd}^2)$, $k_{lo} = 3$): ${het.runs} runs, all
   converged, ${het.groups} groups, again with no live synapse between groups. Members' normalised local embeddings nearly
   coincide (L1 spread at most ${fx(het.max_h_diam, 3)}), but their total gains differ by up to ${fx(het.max_gain_spread, 2)},
@@ -218,7 +218,7 @@ function groupsDetails(el, gate) {
   mean voltage ${rng(cl, u => u.mean_F)} against a highest threshold of ${rng(cl, u => u.t_max)}); only on the
   ${rng(cl, u => 100 * u.above_tmax_fraction, 0)}% of stimuli that lift every member above its threshold does a set follow the
   input mixture its decaying input synapses keep. Every input moment stays below $\\theta$ (at most
-  ${fx(Math.max(...cl.map(u => u.max_input_moment)), 2)}), so such a set never regains an input. It keeps a positive path to the inputs but no live one, so the derivation, which assumes a grounded network of live
+  ${fx(Math.max(...cl.map(u => u.max_input_moment)), 2)}), and none regained an input over the run. It keeps a positive path to the inputs but no live one, so the derivation, which assumes a grounded network of live
   synapses, does not describe it.</p>
   <p><b>Linear network</b> on the same inputs: ${H.linear.runs} runs (one per setting and seed), all converged, ${H.linear.lost}
   lost neurons. <b>Checks:</b> at $dt = ${chk.half_dt}$ (${chk.dt_runs} runs, both potentials, seed 1), ${chk.dt_same} of

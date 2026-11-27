@@ -149,10 +149,10 @@ def drift_report(Wii, Wib, Mii, Mib, P, cls, Cii, Cib, r):
     return out
 
 
-def node_residual(Wii, Wib, pot, G, U):
-    """max_i,s |dE/du_i| at the returned voltages (the solver's stopping test is 1e-10)."""
+def node_residual(Wii, Wib, pot, G, U, D=None):
+    """max_i,s |dE/du_i| at the returned voltages, on the solver's accepted activity pattern (signs of D)."""
     d = Wii.sum(1) + Wib.sum(1)
-    k = np.where(U - pot.t < 0, pot.klo, pot.khi)
+    k = np.where((U - pot.t if D is None else D) < 0, pot.klo, pot.khi)
     return float(np.abs(U * d - U @ Wii + k * (U - pot.t) - G @ Wib.T).max())
 
 
@@ -199,11 +199,11 @@ def curves_for(Wii, Wib, pot, Sigma, h, members, nx=49):
 
 def analyse_nonlinear(state, G, P, pot, Sigma, r, tpot, eval_sampler, rng_seed):
     Wii, Wib, Mii, Mib = state
-    U = NC.equilibrate(Wii, Wib, pot, G)
-    eq_res = node_residual(Wii, Wib, pot, G, U)
+    U, Dist = NC.equilibrate(Wii, Wib, pot, G, return_distance=True)
+    eq_res = node_residual(Wii, Wib, pot, G, U, Dist)
     S = len(G)
     Cii, Cib = U.T @ U / S, U.T @ G / S
-    J = NC.local_embedding(Wii, Wib, pot, G, U)
+    J = NC.local_embedding(Wii, Wib, pot, G, U, D=Dist)
     hbar = J.mean(0)
     m = hbar.sum(1)
     hhat = hbar / m[:, None]
@@ -273,7 +273,7 @@ def analyse_nonlinear(state, G, P, pot, Sigma, r, tpot, eval_sampler, rng_seed):
                            max_input_moment=float(Cib[ui].max()), t_min=float(pot.t[ui].min()), t_max=float(pot.t[ui].max()),
                            max_t_all=float(pot.t.max()), input_conductance_max=float(a[ui].max()),
                            lateral_max=float(Wii[np.ix_(ui, ui)].max()) if len(ui) > 1 else 0.0,
-                           above_tmax_fraction=float((U[:, ui].min(1) >= pot.t[ui].max()).mean()),
+                           above_tmax_fraction=float((Dist[:, ui] >= 0).all(1).mean()),
                            wdir=_r(wdir[ui].mean(0)), permanently_lost=int(np.isin(ui, cls['permanently_lost']).sum()))
         # the lost neurons wired to each other by live lateral synapses (a clique held up by its potentials)
         live_any = (cls['ii'][np.ix_(ui, ui)] == 2).any(1)
@@ -283,7 +283,7 @@ def analyse_nonlinear(state, G, P, pot, Sigma, r, tpot, eval_sampler, rng_seed):
             unres_stats['clique'] = dict(n=int(len(ci)), mean_F=float(U[:, ci].mean()), t_max=float(pot.t[ci].max()),
                                          live_pairs=int(lp.sum()), min_live_product=float(Cii[np.ix_(ci, ci)][lp].min()),
                                          max_input_moment=float(Cib[ci].max()), input_conductance_max=float(a[ci].max()),
-                                         above_tmax_fraction=float((U[:, ci].min(1) >= pot.t[ci].max()).mean()),
+                                         above_tmax_fraction=float((Dist[:, ci] >= 0).all(1).mean()),
                                          below_tmax_mean=float(np.mean(U[:, ci].mean(1) < pot.t[ci].max())))
     # predicted parts occupied
     occ = None
