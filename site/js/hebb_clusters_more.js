@@ -80,8 +80,8 @@ export function mountPhase(slot, ctx, data) {
     ui.showTip(e.clientX, e.clientY, ui.tipRows(`θ = ${fx(best.theta)}, covariance ${fx(best.rho)}`, rows));
   });
   cv.addEventListener("pointerleave", () => ui.hideTip());
-  const c = { runs: runs.length, conv: 0, allOn: 0, full: 0, empty: 0, parts: 0, lost: 0, lostRuns: 0, cross: 0 };
-  for (const r of runs) { c.conv += r.converged; c.allOn += r.n_on === r.n_groups; c.full += r.n_empty === 0; c.empty += r.n_empty; c.parts += r.n_parts; c.lost += r.n_lost; c.lostRuns += r.n_lost > 0; c.cross += r.cross_live; }
+  const c = { runs: runs.length, conv: 0, allOn: 0, full: 0, empty: 0, parts: 0, lost: 0, lostRuns: 0, cross: 0, lostKind: 0, below0: 0, diam: 0 };
+  for (const r of runs) { c.conv += r.converged; c.allOn += r.n_on === r.n_groups; c.full += r.n_empty === 0; c.empty += r.n_empty; c.parts += r.n_parts; c.lost += r.n_lost; c.lostRuns += r.n_lost > 0; c.cross += r.cross_live; c.lostKind += r.lost_below0; c.below0 += r.n_below0; c.diam = Math.max(c.diam, r.max_diam); }
   return c;
 }
 
@@ -119,7 +119,7 @@ export function mountTree(slot, ctx) {
   seg.el.append(note); setNote(pid);
   ctl.append(sl.el, seg.el);
   const pA = ui.h("div"), pD = ui.h("div");
-  pA.append(ui.h("div", { class: "cl-title", html: "$A = C - \\theta\\mathbf 1\\mathbf 1^\\top$: which pairs covary above $\\theta$" }));
+  pA.append(ui.h("div", { class: "cl-title", html: "$A = C - \\theta\\mathbf 1\\mathbf 1^\\top$: which pairs have $C_{ab} > \\theta$" }));
   pD.append(ui.h("div", { class: "cl-title", text: "The correlation tree, cut at θ" }));
   const svgA = svg("svg", { viewBox: "0 0 300 300", role: "img", "aria-label": "the matrix A" }, pA);
   const svgD = svg("svg", { viewBox: "0 0 300 300", role: "img", "aria-label": "dendrogram of the correlations" }, pD);
@@ -224,9 +224,9 @@ export function mountTree(slot, ctx) {
   }
   draw();
   ctx.onParams(p => {
-    const np = p.get("tp"), nt = p.get("tt");
-    if (np && ids.includes(np) && np !== pid) { pid = np; seg.set(np); setNote(np); }
-    if (nt != null && Number.isFinite(+nt)) { theta = +nt; sl.set(theta); }
+    const np = p.get("tp") ?? "hier", nt = p.get("tt") ?? 0.3;      // a removed key restores its default
+    if (ids.includes(np) && np !== pid) { pid = np; seg.set(np); setNote(np); }
+    if (Number.isFinite(+nt)) { theta = Math.min(0.99, Math.max(0, +nt)); sl.set(theta); }
     draw();
   });
 }
@@ -266,7 +266,8 @@ export function mountStarts(slot, ctx, data) {
     const sizes = runs.map(r => r.groups.map(g => g.n));
     summ[key] = { sameGroups: sets.size === 1, allOn: runs.every(r => r.n_on === r.n_groups), conv: runs.every(r => r.converged),
       minLargest: Math.min(...sizes.map(s => Math.max(...s))), maxLargest: Math.max(...sizes.map(s => Math.max(...s))),
-      lost: runs.map(r => r.n_lost), cross: runs.reduce((a, r) => a + r.cross_live, 0), nRuns: runs.length };
+      lost: runs.map(r => r.n_lost), cross: runs.reduce((a, r) => a + r.cross_live, 0), nRuns: runs.length,
+      lostKind: runs.reduce((a, r) => a + r.lost_below0, 0), lostAll: runs.reduce((a, r) => a + r.n_lost, 0), diam: Math.max(...runs.map(r => r.max_diam)) };
   }
   return summ;
 }
@@ -307,7 +308,7 @@ export function mountBig(slot, ctx, data) {
     nRuns: runs.length, nWith: withG.length, allOn: runs.every(r => r.n_on === r.n_groups), same: runs.every(r => r.groups.every(g => g.same_inputs)),
     minCosPart: Math.min(...withG.flatMap(r => r.groups.map(g => g.cos_part))), maxCosEig: Math.max(...withG.flatMap(r => r.groups.map(g => g.cos_eig))),
     dead: runs.filter(r => r.n_lost === data.config.N).map(r => `${BIG_NAME[r.key]} at θ = ${fx(r.theta)} (largest input drive at the start ${ui.fmtFixed(r.start_max_drive, 2)})`),
-    belowMatch: runs.filter(r => r.n_lost > 0 && r.n_lost === data.config.N - r.start_n_above).length, withLost: runs.filter(r => r.n_lost > 0).length,
+    lostKind: runs.reduce((a, r) => a + r.lost_below0, 0), lostAll: runs.reduce((a, r) => a + r.n_lost, 0), diam: Math.max(...runs.map(r => r.max_diam)),
     cross: runs.reduce((a, r) => a + r.cross_live, 0), conv: runs.every(r => r.converged),
   };
 }

@@ -4,8 +4,8 @@ root (about 1 minute on 3 cores):
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python -m hebb.hebb1.clusters_runs
 
 Writes site/data/hebb/clusters/{grid,phase,starts,big,checks}.json. A neuron is "lost" when it has no resolved-live path
-to an input at the final drift (core.classify_synapses); its mixture is still defined (its weights decay together) and
-is stored, but it belongs to no group.
+to an input at the end of the run, a synapse being live when lambda*w exceeds the final drift (core.classify_synapses).
+Its weights are still positive and its mixture is defined and stored; it belongs to no group.
 """
 from dataclasses import asdict, replace
 from itertools import product
@@ -62,10 +62,13 @@ def predicted(C, theta):
             for p in pp.enumerate_fast(C, theta, only_stable=True)]
 
 
-def assess(state, C, P, r, parts, tol):
+def assess(state, C, P, r, parts, tol, start):
     """Groups of the resolved neurons (plan R10) against the predicted parts. A group 'sits on' a part when its mean
     mixture is within `tol` (sum of absolute differences) of it; a part is 'empty' when no group sits on it."""
     a, b, mi, mb, H = state
+    # neurons whose input moments all start at or below theta (with zero lateral weights at the start): by the lemma of
+    # section 2 their mixture stays fixed and no synapse to them ever grows, so they are lost for good
+    below0 = (core.harmonic(start[0], start[1], P) @ C).max(1) <= P.theta
     cls = core.classify_synapses(a, b, mi, mb, P, r, tol=LIVE_TOL, previous_H=H)
     H = cls['H']
     unres = np.array(cls['lost_neurons'], int)
@@ -99,6 +102,8 @@ def assess(state, C, P, r, parts, tol):
     return dict(
         groups=[dict(n=g['n'], h=[r6(x) for x in g['h']], S=g['S'], part=g['part'], dist=r6(g['dist']),
                      same_inputs=g['same_inputs'], diam=r6(g['diam'])) for g in groups],
+        n_below0=int(below0.sum()), lost_below0=int(below0[unres].sum()) if len(unres) else 0,
+        max_diam=r6(max([g['diam'] for g in groups], default=0)),
         cross_live=cross_live, n_groups=len(groups), n_on=sum(g['part'] is not None for g in groups), n_parts=len(parts),
         n_empty=len(parts) - len(filled), empty=[j for j in range(len(parts)) if j not in filled],
         n_lost=int(len(unres)), n_no_live=int(no_live.sum()), n_frozen=len(cls['permanently_lost_neurons']),
@@ -127,7 +132,7 @@ def job_grid(args):
             path.append(np.round(H[::3], 4).tolist()); steps.append(n)
     end, n, r = solve(start, C, P, record=rec)
     out = dict(key=key, theta=theta, steps=n, t=r6(n * P.dt), converged=r < RES,
-               parts=pack_parts(parts), **assess(end, C, P, r, parts, .05))
+               parts=pack_parts(parts), **assess(end, C, P, r, parts, .05, start))
     if path:
         path.append(np.round(end[4][::3], 4).tolist()); steps.append(n)
         out['path'] = dict(every=3, steps=steps, H=path)
@@ -138,22 +143,26 @@ def job_phase(args):
     rho, theta = args
     C = core.cov3([1, 1, 1], [rho, .3, .3]); P = replace(BASE, theta=theta)
     parts = predicted(C, theta)
-    end, n, r = solve(core.create_state(60, 3, seed=0), C, P)
-    a = assess(end, C, P, r, parts, .1)
+    start = core.create_state(60, 3, seed=0)
+    end, n, r = solve(start, C, P)
+    a = assess(end, C, P, r, parts, .1, start)
     return dict(rho=rho, theta=theta, steps=n, converged=r < RES, parts=pack_parts(parts),
                 **{k: a[k] for k in ('groups', 'n_groups', 'n_on', 'n_parts', 'n_empty', 'n_lost',
-                                     'n_frozen', 'lost_h', 'cross_live', 'worst', 'max_between', 'residual')})
+                                     'n_frozen', 'lost_h', 'cross_live', 'worst', 'max_between', 'residual',
+                                     'n_below0', 'lost_below0', 'max_diam')})
 
 
 def job_starts(args):
     key, seed = args
     C, theta = STARTS[key]; P = replace(BASE, theta=theta)
     parts = predicted(C, theta)
-    end, n, r = solve(core.create_state(STARTS_N, 3, seed=seed), C, P)
-    a = assess(end, C, P, r, parts, .05)
+    start = core.create_state(STARTS_N, 3, seed=seed)
+    end, n, r = solve(start, C, P)
+    a = assess(end, C, P, r, parts, .05, start)
     return dict(key=key, seed=seed, theta=theta, steps=n, converged=r < RES, parts=pack_parts(parts),
                 **{k: a[k] for k in ('groups', 'n_groups', 'n_on', 'n_parts', 'n_empty', 'n_lost',
-                                     'n_frozen', 'lost_h', 'cross_live', 'worst', 'max_between', 'residual')})
+                                     'n_frozen', 'lost_h', 'cross_live', 'worst', 'max_between', 'residual',
+                                     'n_below0', 'lost_below0', 'max_diam')})
 
 
 def eig_cos(C, h):
@@ -179,7 +188,7 @@ def job_big(args):
     drive0 = float((H0 @ C).max())                 # the largest input drive at the start
     n_above0 = int(((H0 @ C).max(1) > theta).sum())  # neurons with some input drive above theta at the start
     end, n, r = solve(start, C, P, max_time=600.)
-    a = assess(end, C, P, r, parts, .05)
+    a = assess(end, C, P, r, parts, .05, start)
     pred = np.array([q['h'] for q in parts]).reshape(-1, len(C))
     for g in a['groups']:
         h = np.array(g['h'])

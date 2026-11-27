@@ -92,7 +92,7 @@ export function mountSub(slot, ctx) {
     sub.replaceChildren(ui.h("span", { class: "cs-corner" }), ...S.map(b => ui.h("span", { class: "cs-lab col static", text: gl(b) })),
       ...S.flatMap((a, i) => [ui.h("span", { class: "cs-lab row static", text: gl(a) }),
         ...S.map((b, j) => ui.h("span", { class: "cs-cell on", text: f2(q.sub[i * r + j]), style: { "--bgc": colorOf("div", q.sub[i * r + j], -1, 1) } }))]));
-    const tail = q.other ? ` $A_{SS}$ also has an all-positive eigenvector, $${vec(q.other.vec)}$, but for the smaller eigenvalue ${f2(q.other.value)}: see <a href="#hebb/hebb-clusters-deriv-stable">which fixed points are stable</a>.` : "";
+    const tail = q.other ? ` $A_{SS}$ also has an all-positive eigenvector, $${vec(q.other.vec)}$, but for the smaller eigenvalue ${f2(q.other.value)}: see <a href="#hebb/hebb-clusters-deriv-stable">why the test uses the top one</a>.` : "";
     eig.innerHTML = q.positive
       ? `Top eigenvalue $c = ${f3(q.c)}$; top eigenvector $h_S = ${vec(q.hS.map(x => x / q.hS.reduce((s, y) => s + y, 0)))}$, scaled to sum to 1.${tail}`
       : `Top eigenvalue $c = ${f3(q.c)}$; top eigenvector $\\pm${vec(q.hS)}$, scaled to length 1: it takes both signs, so it is not a mixture.${tail}`;
@@ -105,7 +105,7 @@ export function mountSub(slot, ctx) {
         row.append(lab, ui.h("td", { class: "num", text: "–" }), ui.h("td", { class: "num", text: "–" }), ui.h("td", { class: "cs-note", text: inS(b) ? "" : "no mixture to test" }));
       } else {
         const v = q.Ah[b];
-        const note = inS(b) ? `= c·h_b, its synapse holds` : v < 0 ? "below threshold: its synapse dies" : "above threshold: its synapse would grow";
+        const note = inS(b) ? `= c·h_b, its synapse holds` : v < 0 ? "below threshold: its synapse decays" : "above threshold: its synapse would grow";
         row.append(lab, ui.h("td", { class: "num", text: f3(q.h[b]) }), ui.h("td", { class: `num ${!inS(b) ? (v < 0 ? "good" : "bad") : ""}`, text: f3(v) }),
           ui.h("td", { class: "cs-note", text: note }));
       }

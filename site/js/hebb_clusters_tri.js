@@ -63,10 +63,10 @@ const ROWTXT = {
 };
 // counts over a set of runs
 export function gridCounts(runs) {
-  const s = { runs: runs.length, conv: 0, groups: 0, on: 0, same: 0, parts: 0, empty: 0, lost: 0, worst: 0, lostRuns: 0, cross: 0 };
+  const s = { runs: runs.length, conv: 0, groups: 0, on: 0, same: 0, parts: 0, empty: 0, lost: 0, worst: 0, lostRuns: 0, cross: 0, lostKind: 0, below0: 0, diam: 0 };
   for (const r of runs) {
     s.conv += r.converged; s.groups += r.n_groups; s.on += r.n_on; s.parts += r.n_parts; s.empty += r.n_empty;
-    s.lost += r.n_lost; s.lostRuns += r.n_lost > 0; s.cross += r.cross_live;
+    s.lost += r.n_lost; s.lostRuns += r.n_lost > 0; s.cross += r.cross_live; s.lostKind += r.lost_below0; s.below0 += r.n_below0; s.diam = Math.max(s.diam, r.max_diam);
     s.same += r.groups.filter(g => g.same_inputs).length; s.worst = Math.max(s.worst, r.worst);
   }
   return s;
@@ -109,12 +109,12 @@ export function mountGrid(slot, ctx, data) {
   function tip(r, key) {
     const rows = r.parts.map((q, j) => ({ name: `candidate part ${setName(q.S)} at ${hstr(q.h)}`, value: r.empty.includes(j) ? "empty" : "" }));
     for (const g of r.groups) rows.push({ name: `${g.n} neurons at ${hstr(g.h)}, keeping ${setName(g.S)}`, value: `${ui.fmt(g.dist, 2)} from its part`, color: mixBary(g.h, BCOL) });
-    if (r.n_lost) rows.push({ name: `${r.n_lost} lost neurons (no live synapse to an input; weights decaying)`, value: "no group", color: P.mute2 });
+    if (r.n_lost) rows.push({ name: `${r.n_lost} lost neurons (ended with no live synapse path to an input)`, value: "no group", color: P.mute2 });
     return ui.tipRows(`${ROWTXT[key][0]}, θ = ${fx(r.theta)}`, rows, `Distance: sum of absolute differences of the mixtures. Converged at t = ${fx(r.t, 1)} (largest weight drift ${ui.fmt(r.residual, 2)}).`);
   }
   const key = ui.legend({ items: [
     { label: "candidate part: certified for an isolated group (dashed: no group on it)", color: P.fg, shape: "ring" },
-    { label: "a group of copies at the end of the run; area ∝ its size", color: mixBary([0.5, 0.5, 0], BCOL), shape: "dot" },
+    { label: "a group of near-copies at the end of the run; area ∝ its size", color: mixBary([0.5, 0.5, 0], BCOL), shape: "dot" },
     { label: "a lost neuron, at its mixture (count bottom left)", color: P.mute2, shape: "ring" }] });
   key.el.classList.add("chart-legend");
   slot.replaceChildren(grid, key.el);
